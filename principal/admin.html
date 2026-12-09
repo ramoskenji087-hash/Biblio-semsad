@@ -1,0 +1,2388 @@
+<!DOCTYPE html>
+<!-- ARCHIVO: admin.html -->
+<!-- CAPA: FRONTEND (lo que ve y usa la persona en el navegador) -->
+<!-- SIRVE PARA: panel operativo del personal (Administrador y Bibliotecario) para gestionar libros, préstamos, multas, reportes, auditoría y usuarios. -->
+<!-- QUÉ HACE: menú lateral con 7 módulos (Dashboard, Inventario, Ventanilla, Multas, Reportes, Auditoría y Usuarios). Cada módulo muestra tablas o formularios que llaman a la API. -->
+<!--   Tiene botón Imprimir (window.print). Los datos del Dashboard, Ventanilla y Multas se actualizan solos cada 15 segundos si están abiertos. -->
+<!-- CONECTA CON: js/config.js (SEMSAD: sesión, escape de texto y avisos) y la API en /backend/, entre ellas: -->
+<!--   obtener_dashboard_sirve_para_indicadores_del_dia.php, obtener_libros_sirve_para_mostrar_catalogo.php, listar_prestamos_sirve_para_panel_admin.php, -->
+<!--   listar_ejemplares_sirve_para_copias_de_un_libro.php, guardar_libro_sirve_para_crear_o_editar_material.php, eliminar_libro_sirve_para_quitar_material.php, -->
+<!--   devolver_libro_sirve_para_devolucion_desde_ventanilla.php, registrar_prestamo_ventanilla_sirve_para_prestamo_en_mostrador.php, -->
+<!--   obtener_multas_sirve_para_cobrar_y_ver_mora.php, registrar_pago_multa_sirve_para_cobrar_multa.php, obtener_reportes_sirve_para_reportes_e_indicadores.php, -->
+<!--   obtener_auditoria_sirve_para_ver_intentos_de_acceso.php, obtener_usuarios_sirve_para_padron_de_usuarios.php, -->
+<!--   enviar_codigo_sirve_para_registro_de_usuario.php, guardar_usuario_sirve_para_crear_o_editar_cuenta.php, -->
+<!--   cambiar_estado_usuario_sirve_para_suspender_o_reactivar.php y cambiar_estado_ejemplar_sirve_para_mantenimiento_o_baja.php. -->
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel Operativo - Biblioteca SEMSAD</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Estilos propios del panel (CSS). Bootstrap y Font Awesome vienen de internet (líneas 7 y 8). -->
+    <style>
+        /* Colores del panel: fondo del menú, color al pasar el mouse y fondo general. */
+        :root { --sidebar-bg: #0f172a; --sidebar-hover: #1e293b; --main-bg: #f8fafc; }
+        body { background-color: var(--main-bg); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; min-height: 100vh; margin: 0; }
+        /* Menú lateral fijo a la izquierda, de 260 px de ancho. */
+        .sidebar { width: 260px; background-color: var(--sidebar-bg); min-height: 100vh; position: fixed; top: 0; left: 0; z-index: 1000; transition: all 0.3s; }
+        .sidebar-brand { padding: 20px 15px; color: #ffffff; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+        .sidebar-sub { color: #94a3b8; } /* contraste legible sobre el fondo oscuro (antes casi invisible) */
+        .menu-movil-btn { color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.35); background: transparent; min-height: 44px; min-width: 44px; }
+        .menu-movil-btn:hover { color: #ffffff; background-color: var(--sidebar-hover); }
+        .sidebar-menu .nav-link { color: #94a3b8; padding: 12px 20px; border-radius: 8px; margin: 4px 10px; font-weight: 500; display: flex; align-items: center; transition: all 0.2s; }
+        .sidebar-menu .nav-link:hover { color: #ffffff; background-color: var(--sidebar-hover); }
+        .sidebar-menu .nav-link.active { color: #ffffff; background-color: #2563eb; }
+        .sidebar-menu .nav-link i { width: 25px; }
+        /* Área de contenido, a la derecha del menú. */
+        .main-content { margin-left: 260px; padding: 25px 30px; }
+        .stat-card { border: none; border-radius: 12px; transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-3px); }
+        .icon-box { width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; }
+        .table-card { border-radius: 12px; border: none; overflow: hidden; }
+        /* Impresión / PDF: imprime el módulo que se ve completo, sin recortes y con los colores de los indicadores */
+        @page { size: A4; margin: 12mm; }
+        @media print {
+            .sidebar, .btn, .no-print { display: none !important; }
+            .main-content { margin-left: 0; padding: 0; width: 100%; max-width: 100%; }
+            body, .main-content, .table-card, .card { overflow: visible !important; height: auto !important; min-height: 0 !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .card, .stat-card, .table-card, .col-12 > .card, .row > [class*="col-"] > .card { break-inside: avoid; page-break-inside: avoid; }
+            tr, td, th { break-inside: avoid; page-break-inside: avoid; }
+            thead { display: table-header-group; }
+            .table-responsive { overflow: visible !important; }
+            h3, h5 { break-after: avoid; page-break-after: avoid; }
+        }
+        /* Celulares y tabletas: el menú se apila arriba y el contenido ocupa todo el ancho (restaurado) */
+        @media (max-width: 991.98px) {
+            .sidebar { width: 100%; min-height: auto; position: relative; }
+            .main-content { margin-left: 0; padding: 15px; }
+            /* Celular: nada se sale de la pantalla; las tablas se desplazan dentro de su recuadro */
+            .main-content { min-width: 0; max-width: 100vw; box-sizing: border-box; }
+            .main-content .card, .main-content .table-responsive { max-width: 100%; min-width: 0; }
+            .main-content > .d-flex { flex-wrap: wrap; gap: .5rem; }
+            /* Barra superior: los botones y el rol bajan de línea en vez de salirse de la pantalla */
+            .topbar-acciones { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; row-gap: .4rem; }
+            .topbar-acciones .badge { white-space: normal; overflow-wrap: anywhere; }
+            /* Menú plegable: en celular el menú se abre y cierra con el botón "Menú" */
+            .sidebar-menu { display: none; padding-bottom: 8px; }
+            .sidebar.menu-abierto .sidebar-menu { display: block; }
+            /* Tablas: el texto largo se parte en vez de empujar el diseño */
+            .main-content td, .main-content th { overflow-wrap: anywhere; }
+        }
+        /* Celulares: las tablas del panel se leen como tarjetas (encabezado a la izquierda, dato a la derecha), sin arrastrar */
+        @media (max-width: 767.98px) {
+            .tabla-tarjetas thead { display: none; }
+            .tabla-tarjetas, .tabla-tarjetas tbody, .tabla-tarjetas tr, .tabla-tarjetas td { display: block; width: 100%; }
+            .tabla-tarjetas tr { padding: 12px 14px; border-bottom: 1px solid #e5e7eb; }
+            .tabla-tarjetas tr:last-child { border-bottom: 0; }
+            .tabla-tarjetas td { border: 0; padding: 3px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; overflow-wrap: anywhere; }
+            .tabla-tarjetas td::before { content: attr(data-label); color: #6b7280; font-size: .8rem; font-weight: 600; text-align: left; flex-shrink: 0; }
+            .tabla-tarjetas td:last-child { flex-wrap: wrap; justify-content: flex-start; padding-top: 8px; }
+            .tabla-tarjetas td:last-child::before { content: none; }
+            .tabla-tarjetas td:last-child .btn { flex: 1 1 auto; }
+            .tabla-tarjetas td[colspan] { display: block; text-align: center; justify-content: center; }
+            .tabla-tarjetas td[colspan]::before { content: none; }
+            .tabla-tarjetas td:first-child:has(> div) { display: block; text-align: left; padding-bottom: 6px; }
+            .tabla-tarjetas td:first-child:has(> div)::before { content: none; }
+            .tabla-tarjetas td.no-print:empty { display: none; }
+        }
+        /* Celulares: las tablas no se aplastan ni parten las palabras; se desplazan dentro de su tarjeta. */
+        @media (max-width: 767.98px) {
+            .table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+            .table-card table { min-width: 600px; }
+            .table-card th { white-space: nowrap; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- BARRA LATERAL (SIDEBAR) -->
+    <aside class="sidebar">
+        <div class="sidebar-brand d-flex justify-content-between align-items-center gap-2">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="fa-solid fa-book-open me-2 text-primary"></i>BIBLIOTECA SEMSAD</h5>
+                <small class="sidebar-sub extra-small">Panel Operativo</small>
+            </div>
+            <button type="button" class="btn btn-sm menu-movil-btn d-lg-none" id="btnMenuMovil" aria-controls="menuLateral" aria-expanded="false" aria-label="Abrir menú">
+                <i class="fa-solid fa-bars me-1"></i><span>Menú</span>
+            </button>
+        </div>
+
+        <div class="sidebar-menu mt-3" id="menuLateral">
+            <!-- Opciones del menú: cada una llama a verModulo(), que muestra su sección. Dashboard viene activa al entrar. -->
+            <a href="#" class="nav-link active" onclick="verModulo('dashboard', this)"><i class="fa-solid fa-chart-line"></i> Dashboard</a>
+            <a href="#" class="nav-link" onclick="verModulo('inventario', this)"><i class="fa-solid fa-boxes-stacked"></i> Inventario</a>
+            <a href="#" class="nav-link" onclick="verModulo('ventanilla', this)"><i class="fa-solid fa-right-left"></i> Ventanilla</a>
+            <a href="#" class="nav-link" onclick="verModulo('multas', this)"><i class="fa-solid fa-hand-holding-dollar"></i> Multas y Sanciones</a>
+            <a href="#" class="nav-link" onclick="verModulo('caja', this)"><i class="fa-solid fa-cash-register"></i> Cierre de caja</a>
+            <a href="#" class="nav-link" onclick="verModulo('comprobantes', this)"><i class="fa-solid fa-receipt"></i> Comprobantes</a>
+            <a href="#" class="nav-link" onclick="verModulo('avisos', this)"><i class="fa-solid fa-envelope-circle-check"></i> Avisos de vencimiento</a>
+            <a href="#" class="nav-link" onclick="verModulo('reportes', this)"><i class="fa-solid fa-chart-pie"></i> Reportes</a>
+            <a href="#" class="nav-link" onclick="verModulo('bitacora', this)"><i class="fa-solid fa-clipboard-list"></i> Bitácora</a>
+            <a href="#" class="nav-link" onclick="verModulo('usuarios', this)"><i class="fa-solid fa-users"></i> Usuarios Registrados</a>
+        </div>
+    </aside>
+
+    <!-- Script del menú para celulares: abre y cierra la lista de opciones con el botón Menú. -->
+    <script>
+        // Menú plegable para celulares y tabletas (en escritorio el botón está oculto y el menú siempre visible)
+        (function () {
+            var sidebar = document.querySelector('.sidebar');
+            var btn = document.getElementById('btnMenuMovil');
+            var menu = document.getElementById('menuLateral');
+            if (!sidebar || !btn || !menu) return;
+            var soloMovil = window.matchMedia('(max-width: 991.98px)');
+            function fijarMenu(abierto) {
+                sidebar.classList.toggle('menu-abierto', abierto);
+                btn.setAttribute('aria-expanded', String(abierto));
+                btn.setAttribute('aria-label', abierto ? 'Cerrar menú' : 'Abrir menú');
+                btn.querySelector('i').className = abierto ? 'fa-solid fa-xmark me-1' : 'fa-solid fa-bars me-1';
+                btn.querySelector('span').textContent = abierto ? 'Cerrar' : 'Menú';
+            }
+            btn.addEventListener('click', function () {
+                fijarMenu(!sidebar.classList.contains('menu-abierto'));
+            });
+            // Al elegir un módulo en celular, el menú se cierra solo
+            menu.addEventListener('click', function (e) {
+                if (soloMovil.matches && e.target.closest('.nav-link')) fijarMenu(false);
+            });
+        })();
+    </script>
+
+    <!-- Script que pone a cada celda el nombre de su columna, para la vista de tarjetas en celulares. -->
+    <script>
+        // Etiqueta cada celda de las tablas "tabla-tarjetas" con su encabezado (para la vista de tarjetas en celular).
+        // Se vuelve a aplicar cada vez que el panel carga o cambia filas.
+        (function () {
+            function etiquetar() {
+                document.querySelectorAll('table.tabla-tarjetas').forEach(function (t) {
+                    var encabezados = Array.from(t.querySelectorAll('thead th')).map(function (th) { return th.textContent.trim(); });
+                    t.querySelectorAll('tbody tr').forEach(function (tr) {
+                        Array.from(tr.children).forEach(function (td, i) {
+                            if (td.hasAttribute('colspan') || !encabezados[i]) return;
+                            if (td.getAttribute('data-label') !== encabezados[i]) td.setAttribute('data-label', encabezados[i]);
+                        });
+                    });
+                });
+            }
+            new MutationObserver(etiquetar).observe(document.body, { childList: true, subtree: true });
+            etiquetar();
+        })();
+    </script>
+
+    <!-- ÁREA DE CONTENIDO -->
+    <main class="main-content">
+        <!-- TOPBAR -->
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+            <h3 class="fw-bold text-dark mb-0" id="tituloPagina">Dashboard</h3>
+            <div class="d-flex align-items-center gap-3 topbar-acciones">
+                <!-- Imprimir: window.print() imprime o guarda como PDF el módulo que se ve. Los botones no salen en la impresión (clase no-print). -->
+                <button class="btn btn-outline-dark btn-sm fw-bold no-print" onclick="window.print()">
+                    <i class="fa-solid fa-print me-1"></i>Imprimir Reporte
+                </button>
+                <!-- Rol mostrado arriba. El texto es fijo (Bibliotecario) y no cambia según quien entra (revisar). -->
+                <span class="badge bg-white text-dark border px-3 py-2 shadow-sm fs-6">
+                    <i class="fa-solid fa-user-gear me-2 text-primary"></i>Bibliotecario
+                </span>
+                <!-- Salir: cierra la sesión con SEMSAD.cerrarSesion (js/config.js) y regresa al login. -->
+                <a href="../login/index.html" onclick="SEMSAD.cerrarSesion(event)" class="btn btn-danger btn-sm px-3 fw-bold no-print">
+                    <i class="fa-solid fa-right-from-bracket me-1"></i>Salir
+                </a>
+            </div>
+        </div>
+
+        <!-- MÓDULO 1: DASHBOARD GENERAL -->
+        <div id="secDashboard" class="modulo-vista">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold text-dark mb-0">Resumen General</h5>
+                <!-- Vuelve a pedir los indicadores a la API. -->
+                <button class="btn btn-sm btn-outline-primary fw-semibold no-print" onclick="cargarDashboard()">
+                    <i class="fa-solid fa-rotate me-1"></i>Actualizar Dashboard
+                </button>
+            </div>
+            <!-- Módulo Dashboard: tres tarjetas con los indicadores (total de libros, disponibles y préstamos activos). Las escribe cargarDashboard(). -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card stat-card shadow-sm p-3 bg-white">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted fw-bold d-block">Total Libros</small>
+                                <span class="fs-2 fw-bold text-primary" id="statTotalLibros">0</span>
+                            </div>
+                            <div class="icon-box bg-primary text-white"><i class="fa-solid fa-book"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card stat-card shadow-sm p-3 bg-white">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted fw-bold d-block">Títulos con copia libre</small>
+                                <span class="fs-2 fw-bold text-success" id="statDisponibles">0</span>
+                            </div>
+                            <div class="icon-box bg-success text-white"><i class="fa-solid fa-circle-check"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card stat-card shadow-sm p-3 bg-white">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted fw-bold d-block">Préstamos Activos</small>
+                                <span class="fs-2 fw-bold text-warning" id="statPrestamos">0</span>
+                            </div>
+                            <div class="icon-box bg-warning text-white"><i class="fa-solid fa-hand-holding"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO 2: INVENTARIO DE LIBROS -->
+        <div id="secInventario" class="modulo-vista d-none">
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="fa-solid fa-boxes-stacked text-primary me-2"></i>Inventario Bibliográfico
+                    </h5>
+                    <div class="d-flex gap-2 no-print">
+                        <!-- Nuevo Libro: abre el formulario vacío del modal para registrar un libro. -->
+                        <button class="btn btn-sm btn-success fw-bold" onclick="abrirModalLibro()"><i class="fa-solid fa-plus me-1"></i>Nuevo Libro</button>
+                        <!-- Vuelve a cargar la tabla del inventario desde la API. -->
+                        <button class="btn btn-sm btn-outline-primary" onclick="cargarInventario()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <!-- Módulo Inventario: la tabla la escribe cargarInventario(). La clase tabla-tarjetas hace que en celulares cada fila se vea como tarjeta. -->
+                        <table class="table table-hover align-middle mb-0 tabla-tarjetas">
+                            <thead class="table-light">
+                                <tr>
+                                    <th># ID</th>
+                                    <th>Título del Libro</th>
+                                    <th>Autor(es)</th>
+                                    <th>Código / ISBN</th>
+                                    <th>Año</th>
+                                    <th>Estado</th>
+                                    <th class="text-center no-print">Acciones</th>
+                                </tr>
+                            </thead>
+                            <!-- Aquí cargarInventario() escribe una fila por libro. -->
+                            <tbody id="tablaInventarioBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO 3: VENTANILLA -->
+        <div id="secVentanilla" class="modulo-vista d-none">
+            <!-- Módulo Ventanilla: formulario para registrar un préstamo en el mostrador. No se imprime (clase no-print). -->
+            <div class="card table-card shadow-sm bg-white mb-4 no-print">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-file-circle-plus text-success me-2"></i>Registrar préstamo en ventanilla</h5>
+                </div>
+                <div class="card-body">
+                    <!-- Al enviarlo, el listener de este formulario (más abajo) llama a la API de préstamos en ventanilla. -->
+                    <form id="formPrestamoVentanilla" class="row g-3 align-items-end">
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-bold">Estudiante / Docente</label>
+                            <!-- Usuarios: la lista la llena cargarFormularioVentanilla(). -->
+                            <select id="vUsuario" class="form-select" required><option value="">-- Seleccionar usuario --</option></select>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label fw-bold">Libro</label>
+                            <!-- Libros: la lista la llena cargarFormularioVentanilla(). Los que no tienen copias aparecen deshabilitados. -->
+                            <select id="vLibro" class="form-select" required><option value="">-- Seleccionar libro --</option></select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label fw-bold">Tipo</label>
+                            <!-- Tipo de préstamo: Domicilio (7 días) o Sala (solo para hoy). -->
+                            <select id="vTipo" class="form-select">
+                                <option value="Domicilio">A domicilio (7 días)</option>
+                                <option value="Sala">En sala (hoy)</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <!-- Autorizar: envía el formulario de préstamo. -->
+                            <button type="submit" class="btn btn-success w-100 fw-bold"><i class="fa-solid fa-check me-1"></i>Autorizar</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <!-- Lista de préstamos activos y reservas de la ventanilla. La escribe cargarVentanilla(). -->
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <h5 class="fw-bold mb-0 text-dark">
+                        <i class="fa-solid fa-right-left text-primary me-2"></i>Ventanilla: Solicitudes y Préstamos
+                    </h5>
+                    <!-- Vuelve a cargar la lista de la ventanilla. -->
+                    <button class="btn btn-sm btn-outline-primary no-print" onclick="cargarVentanilla()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 tabla-tarjetas">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Estudiante / Usuario</th>
+                                    <th>CI / Registro</th>
+                                    <th>Teléfono</th>
+                                    <th>Libro Reservado</th>
+                                    <th>Fecha Límite</th>
+                                    <th>Estado</th>
+                                    <th class="text-center no-print">Acción</th>
+                                </tr>
+                            </thead>
+                            <!-- Aquí cargarVentanilla() escribe una fila por préstamo, con el botón Devuelto. -->
+                            <tbody id="tablaVentanillaBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Módulo Multas y Sanciones: lista de multas por mora, con su monto y el estado de la cuenta. -->
+        <!-- MÓDULO MULTAS Y SANCIONES -->
+        <div id="secMultas" class="modulo-vista d-none">
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <h5 class="fw-bold mb-0 text-danger">
+                        <i class="fa-solid fa-hand-holding-dollar me-2"></i>Control de Multas y Sanciones por Morosidad
+                    </h5>
+                    <!-- Vuelve a cargar las multas desde la API. -->
+                    <button class="btn btn-sm btn-outline-danger no-print" onclick="cargarMultas()"><i class="fa-solid fa-rotate me-1"></i>Actualizar Multas</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 tabla-tarjetas">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Estudiante / Usuario</th>
+                                    <th>Razón / Tipo</th>
+                                    <th>Fecha Excedida</th>
+                                    <th>Monto Sanción</th>
+                                    <th>Estado Perfil</th>
+                                    <th class="text-center no-print">Acción</th>
+                                </tr>
+                            </thead>
+                            <!-- Aquí cargarMultas() escribe una fila por multa. El botón Cobrar y Desbloquear abre la ventana abrirCobroMulta(). -->
+                            <tbody id="tablaMultasBody">
+                                <tr><td colspan="6" class="text-center py-4">Cargando datos de multas...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO AVISOS DE VENCIMIENTO: pestañas con contador, tabla paginada y envío manual por correo. -->
+        <div id="secAvisos" class="modulo-vista d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h4 class="fw-bold mb-0"><i class="fa-solid fa-envelope-circle-check text-primary me-2"></i>Avisos de vencimiento</h4>
+                    <small class="text-muted">Gestiona y envía recordatorios de devolución a los usuarios.</small>
+                </div>
+                <span class="badge bg-light text-secondary border px-3 py-2"><i class="fa-solid fa-circle-info me-1"></i>Envío manual por correo</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button class="btn fw-bold" id="avisoTabProximo" onclick="cambiarTabAviso('proximo')"><i class="fa-solid fa-bell me-1"></i>Próximos a vencer (<span id="avisoCntProximos">0</span>)</button>
+                <button class="btn fw-bold" id="avisoTabVencido" onclick="cambiarTabAviso('vencido')"><i class="fa-solid fa-triangle-exclamation me-1"></i>Vencidos (<span id="avisoCntVencidos">0</span>)</button>
+            </div>
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                    <div class="d-flex flex-wrap gap-2 align-items-center no-print">
+                        <button class="btn btn-sm btn-primary fw-bold" id="avisoBtnEnviar" onclick="enviarAvisos()"><i class="fa-solid fa-envelope me-1"></i>Enviar aviso por correo (seleccionados)</button>
+                        <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="avisoReenviar"><label class="form-check-label small" for="avisoReenviar">Reenviar a los ya avisados</label></div>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center no-print">
+                        <label class="small text-muted fw-bold mb-0" for="avisoPorPagina">Mostrar:</label>
+                        <select class="form-select form-select-sm w-auto" id="avisoPorPagina" onchange="cambiarPorPaginaAviso(this.value)">
+                            <option value="5">5</option><option value="10" selected>10</option><option value="20">20</option>
+                        </select>
+                        <button class="btn btn-sm btn-outline-primary" onclick="cargarAvisos()" title="Actualizar"><i class="fa-solid fa-rotate"></i></button>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr>
+                            <th style="width:40px"><input class="form-check-input" type="checkbox" id="avisoTodos" onchange="marcarTodosAvisos(this.checked)" aria-label="Seleccionar todos"></th>
+                            <th>Usuario</th><th>Libro</th><th>Fecha de préstamo</th><th>Fecha de devolución</th><th>Estado del aviso</th>
+                        </tr></thead>
+                        <tbody id="avisoTbody"><tr><td colspan="6" class="text-center py-4 text-muted">Cargando...</td></tr></tbody>
+                    </table>
+                </div>
+                <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <small class="text-muted" id="avisoResumen"></small>
+                    <nav><ul class="pagination pagination-sm mb-0" id="avisoPaginacion"></ul></nav>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO CIERRE DE CAJA: cobros del día por QR y efectivo, y cierre con diferencia. -->
+        <div id="secCaja" class="modulo-vista d-none">
+            <div class="card shadow-sm bg-white mb-3 p-3">
+                <div class="d-flex flex-wrap gap-2 align-items-end no-print">
+                    <div><label class="form-label small fw-bold mb-1" for="cajaFecha">Día</label><input type="date" class="form-control form-control-sm" id="cajaFecha"></div>
+                    <button class="btn btn-sm btn-primary fw-bold" onclick="cargarCaja()"><i class="fa-solid fa-magnifying-glass me-1"></i>Ver día</button>
+                    <span class="small text-muted ms-auto">El QR no cuenta como efectivo físico.</span>
+                </div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-lg-3"><div class="card shadow-sm border-0 h-100 p-3"><div class="small text-muted fw-bold">Total cobrado</div><div class="fs-4 fw-bold" id="cajaTotal">Bs. 0,00</div><small class="text-muted" id="cajaNTotal"></small></div></div>
+                <div class="col-6 col-lg-3"><div class="card shadow-sm border-0 h-100 p-3 border-start border-4 border-info"><div class="small text-muted fw-bold">Cobrado por QR</div><div class="fs-4 fw-bold" id="cajaQR">Bs. 0,00</div><small class="text-muted" id="cajaNQR"></small></div></div>
+                <div class="col-6 col-lg-3"><div class="card shadow-sm border-0 h-100 p-3 border-start border-4 border-success"><div class="small text-muted fw-bold">Efectivo que debe haber</div><div class="fs-4 fw-bold" id="cajaEf">Bs. 0,00</div><small class="text-muted" id="cajaNEf"></small></div></div>
+                <div class="col-6 col-lg-3"><div class="card shadow-sm border-0 h-100 p-3"><div class="small text-muted fw-bold">Diferencia del cierre</div><div class="fs-4 fw-bold" id="cajaDif">—</div><small class="text-muted" id="cajaDifTxt"></small></div></div>
+            </div>
+            <div class="card table-card shadow-sm bg-white mb-3">
+                <div class="card-header bg-white py-3 border-bottom fw-bold">Cobros del día</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr><th>Hora</th><th>Usuario</th><th>Concepto</th><th>Método</th><th>Responsable</th><th class="text-end">Importe</th></tr></thead>
+                        <tbody id="cajaTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card shadow-sm bg-white mb-3 p-3" id="cajaPanelCierre"></div>
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 border-bottom fw-bold">Cierres anteriores</div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light"><tr><th>Día</th><th>Total</th><th>QR</th><th>Efectivo esperado</th><th>Contado</th><th>Diferencia</th><th>Corrección</th></tr></thead>
+                        <tbody id="cajaHistorial"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO COMPROBANTES: lista a la izquierda y vista previa a la derecha; se imprime o guarda como PDF. -->
+        <div id="secComprobantes" class="modulo-vista d-none">
+            <div class="row g-3">
+                <div class="col-lg-7">
+                    <div class="card table-card shadow-sm bg-white h-100">
+                        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+                            <div class="btn-group" role="group">
+                                <button class="btn btn-sm btn-primary fw-bold" id="comprobBtnPago" onclick="cargarComprobantes('pago')"><i class="fa-solid fa-credit-card me-1"></i>Pagos de multas</button>
+                                <button class="btn btn-sm btn-outline-primary fw-bold" id="comprobBtnPrestamo" onclick="cargarComprobantes('prestamo')"><i class="fa-solid fa-book me-1"></i>Préstamos entregados</button>
+                            </div>
+                            <button class="btn btn-sm btn-outline-primary" onclick="cargarComprobantes(comprobTipo)" title="Actualizar"><i class="fa-solid fa-rotate"></i></button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light"><tr><th>Código</th><th>Usuario</th><th id="comprobColDetalle">Detalle</th><th>Fecha</th><th>Importe / Estado</th></tr></thead>
+                                <tbody id="comprobTbody"><tr><td colspan="5" class="text-center py-4 text-muted">Cargando...</td></tr></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5">
+                    <div class="card shadow-sm bg-white h-100">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center gap-2 border-bottom">
+                            <span class="fw-bold"><i class="fa-solid fa-eye text-primary me-1"></i>Vista previa</span>
+                            <div class="d-flex gap-2 no-print">
+                                <button class="btn btn-sm btn-outline-secondary" id="comprobAbrir" onclick="abrirComprobanteNuevo()" disabled title="Abrir en una pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
+                                <button class="btn btn-sm btn-danger fw-bold" id="comprobImprimir" onclick="imprimirComprobantePreview()" disabled><i class="fa-solid fa-print me-1"></i>Imprimir</button>
+                            </div>
+                        </div>
+                        <div class="card-body p-2">
+                            <div id="comprobVacio" class="text-center text-muted py-5"><i class="fa-solid fa-receipt fs-1 mb-2 d-block"></i>Selecciona un comprobante de la lista para verlo aquí.</div>
+                            <iframe id="comprobPreview" title="Vista previa del comprobante" class="d-none w-100 border rounded-3" style="height:560px;background:#f1f5f9"></iframe>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO REPORTES E INDICADORES -->
+        <!-- Módulo Reportes: arriba las tarjetas de resumen y abajo las tablas. Todo lo llena cargarReportes(). -->
+        <div id="secReportes" class="modulo-vista d-none">
+            <!-- Barra del reporte: Actualizar, Exportar Excel (archivo CSV) e Imprimir / PDF. No se imprime. -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 no-print">
+                <small class="text-muted" id="repGenerado"></small>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-primary" onclick="cargarReportes()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                    <!-- Descarga el último reporte generado como archivo CSV, que se abre en Excel. -->
+                    <button class="btn btn-sm btn-success" onclick="exportarReporteExcel()"><i class="fa-solid fa-file-excel me-1"></i>Exportar Excel</button>
+                    <!-- Descarga el mismo reporte como CSV estándar (columnas separadas por comas), para sistemas y bases de datos. -->
+                    <button class="btn btn-sm btn-outline-success" onclick="exportarReporteCSV()"><i class="fa-solid fa-file-csv me-1"></i>Exportar CSV</button>
+                    <!-- Imprime el reporte o lo guarda como PDF (window.print). -->
+                    <button class="btn btn-sm btn-danger" onclick="window.print()"><i class="fa-solid fa-file-pdf me-1"></i>Imprimir / PDF</button>
+                </div>
+            </div>
+            <!-- Estadísticas ampliadas: filtros por período, tarjetas con variación, gráficos y comparación. Datos reales. -->
+            <div class="card shadow-sm bg-white mb-3">
+                <div class="card-header bg-white py-3 border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-column text-primary me-2"></i>Estadísticas ampliadas</h5>
+                            <small class="text-muted">Análisis completo de la actividad de la biblioteca.</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 align-items-end no-print">
+                            <div><label class="form-label small fw-bold mb-1" for="estPeriodo">Período</label>
+                                <select class="form-select form-select-sm" id="estPeriodo" onchange="cambiarPeriodoEst()">
+                                    <option value="mensual" selected>Mensual</option><option value="anual">Anual</option><option value="personalizado">Personalizado</option>
+                                </select></div>
+                            <div id="estBoxMes"><label class="form-label small fw-bold mb-1" for="estMes">Mes</label><select class="form-select form-select-sm" id="estMes"></select></div>
+                            <div id="estBoxAnio"><label class="form-label small fw-bold mb-1" for="estAnio">Año</label><select class="form-select form-select-sm" id="estAnio"></select></div>
+                            <div class="d-none" id="estBoxRango"><label class="form-label small fw-bold mb-1" for="estDesde">Desde</label><input type="date" class="form-control form-control-sm" id="estDesde"></div>
+                            <div class="d-none" id="estBoxRango2"><label class="form-label small fw-bold mb-1" for="estHasta">Hasta</label><input type="date" class="form-control form-control-sm" id="estHasta"></div>
+                            <button class="btn btn-sm btn-primary fw-bold" onclick="cargarEstadisticas()"><i class="fa-solid fa-filter me-1"></i>Aplicar</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3 mb-3" id="estCards"></div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-lg-8"><div class="border rounded-3 p-3 h-100"><div class="fw-bold mb-2">Préstamos y devoluciones por mes</div><canvas id="estChartDias" class="w-100" height="120"></canvas></div></div>
+                        <div class="col-lg-4"><div class="border rounded-3 p-3 h-100"><div class="fw-bold mb-2">Distribución de cobros</div>
+                            <div class="position-relative" style="height:190px"><canvas id="estChartRecaudacion" class="w-100"></canvas>
+                                <div class="position-absolute top-50 start-50 translate-middle text-center" style="pointer-events:none"><div class="small text-muted">Total</div><div class="fw-bold" id="estDonaTotal">Bs. 0,00</div></div></div>
+                            <div class="small mt-2" id="estRecaudacionLeyenda"></div></div></div>
+                        <div class="col-lg-6"><div class="border rounded-3 p-3 h-100"><div class="fw-bold mb-2">Multas cobradas por mes (Bs.)</div><canvas id="estChartMultas" class="w-100" height="130"></canvas></div></div>
+                        <div class="col-lg-6"><div class="border rounded-3 p-3 h-100"><div class="fw-bold mb-2" id="estTopTitulo">Libros más solicitados</div>
+                            <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead class="table-light"><tr><th style="width:40px">#</th><th>Libro</th><th class="text-end">Préstamos</th></tr></thead><tbody id="estTop"></tbody></table></div></div></div>
+                    </div>
+                    <div class="fw-bold mb-2">Comparación con el período anterior</div>
+                    <div class="table-responsive"><table class="table table-sm align-middle mb-0 small"><thead class="table-light"><tr><th>Indicador</th><th>Actual</th><th>Previo</th><th>Var.</th></tr></thead><tbody id="estComparacion"></tbody></table></div>
+                    <div class="small text-muted mt-2" id="estPeriodoTxt"></div>
+                </div>
+            </div>
+            <!-- Tarjetas de resumen: préstamos y devoluciones de hoy, activos, multas pendientes y cobradas, y usuarios bloqueados. -->
+            <div class="row g-3 mb-3" id="repResumen"></div>
+            <!-- Tablas del reporte. Cada tbody tiene un id (repMasSolicitados, repStock, repMorosos, repInventario, repReservas) que cargarReportes() llena. -->
+            <div class="row g-3">
+                <div class="col-12 col-lg-6"><div class="card table-card shadow-sm bg-white h-100">
+                    <div class="card-header bg-white fw-bold"><i class="fa-solid fa-ranking-star text-primary me-2"></i>Libros más solicitados</div>
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0"><tbody id="repMasSolicitados"></tbody></table></div></div>
+                </div></div>
+                <div class="col-12 col-lg-6"><div class="card table-card shadow-sm bg-white h-100">
+                    <div class="card-header bg-white fw-bold"><i class="fa-solid fa-triangle-exclamation text-warning me-2"></i>Stock crítico (0 o 1 copia disponible)</div>
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0"><tbody id="repStock"></tbody></table></div></div>
+                </div></div>
+                <div class="col-12"><div class="card table-card shadow-sm bg-white">
+                    <div class="card-header bg-white fw-bold"><i class="fa-solid fa-user-clock text-danger me-2"></i>Usuarios morosos</div>
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0 tabla-tarjetas">
+                        <thead class="table-light"><tr><th>Usuario</th><th>Libro</th><th>Fecha límite</th><th>Días</th><th>Multa (Bs)</th></tr></thead>
+                        <tbody id="repMorosos"></tbody></table></div></div>
+                </div></div>
+                <div class="col-12 col-lg-6"><div class="card table-card shadow-sm bg-white h-100">
+                    <div class="card-header bg-white fw-bold"><i class="fa-solid fa-boxes-stacked text-secondary me-2"></i>Inventario por estado</div>
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0"><tbody id="repInventario"></tbody></table></div></div>
+                </div></div>
+                <div class="col-12 col-lg-6"><div class="card table-card shadow-sm bg-white h-100">
+                    <div class="card-header bg-white fw-bold"><i class="fa-solid fa-hourglass-half text-info me-2"></i>Lista de espera (reservas)</div>
+                    <div class="card-body p-0"><div class="table-responsive"><table class="table table-sm mb-0"><tbody id="repReservas"></tbody></table></div></div>
+                </div></div>
+            </div>
+        </div>
+
+        <!-- MÓDULO 4: AUDITORÍA -->
+        <!-- Módulo Bitácora: todo lo que pasa en el sistema, con filtros. La llena cargarBitacora(). -->
+        <div id="secBitacora" class="modulo-vista d-none">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-clipboard-list text-primary me-2"></i>Bitácora de Actividades</h5>
+                    <small class="text-muted">Registro cronológico de inicios y cierres de sesión, préstamos, cambios y accesos de seguridad.</small>
+                </div>
+                <div class="d-flex gap-2 no-print">
+                    <button class="btn btn-sm btn-outline-secondary fw-semibold" onclick="exportarBitacoraCSV()"><i class="fa-solid fa-file-csv me-1"></i>Exportar CSV</button>
+                    <button class="btn btn-sm btn-outline-primary fw-semibold" onclick="cargarBitacora()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                </div>
+            </div>
+
+            <!-- Tarjetas de resumen (las escribe cargarBitacora) -->
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-xl-3">
+                    <div class="card stat-card shadow-sm p-3 bg-white h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div><small class="text-muted fw-bold d-block">Total de eventos</small><span class="fs-2 fw-bold text-primary" id="bitTotal">0</span><small class="d-block text-muted">Registros de la biblioteca</small></div>
+                            <div class="icon-box bg-primary-subtle text-primary"><i class="fa-solid fa-clipboard"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="card stat-card shadow-sm p-3 bg-white h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div><small class="text-muted fw-bold d-block">Inicios de sesión</small><span class="fs-2 fw-bold text-success" id="bitInicios">0</span><small class="d-block text-success">Accesos registrados</small></div>
+                            <div class="icon-box bg-success-subtle text-success"><i class="fa-solid fa-right-to-bracket"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="card stat-card shadow-sm p-3 bg-white h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div><small class="text-muted fw-bold d-block">Cambios en el sistema</small><span class="fs-2 fw-bold text-info" id="bitCambios">0</span><small class="d-block text-muted">Préstamos, libros, usuarios y multas</small></div>
+                            <div class="icon-box bg-info-subtle text-info"><i class="fa-solid fa-pen-to-square"></i></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                    <div class="card stat-card shadow-sm p-3 bg-white h-100">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div><small class="text-muted fw-bold d-block">Seguridad y bloqueos</small><span class="fs-2 fw-bold text-danger" id="bitSeguridad">0</span><small class="d-block text-danger">Auditorías claves</small></div>
+                            <div class="icon-box bg-danger-subtle text-danger"><i class="fa-solid fa-shield-halved"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filtros -->
+            <div class="card shadow-sm bg-white border-0 mb-3">
+                <div class="card-body p-3">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-12 col-lg-4">
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+                                <input type="search" id="bitBuscar" class="form-control" placeholder="Buscar usuario, correo, IP o descripción..." oninput="programarBitacora()">
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-2"><select id="bitAccion" class="form-select" onchange="cargarBitacora()"><option value="">Todas las acciones</option></select></div>
+                        <div class="col-6 col-lg-2"><select id="bitModulo" class="form-select" onchange="cargarBitacora()"><option value="">Todos los módulos</option></select></div>
+                        <div class="col-6 col-lg-2"><select id="bitUsuario" class="form-select" onchange="renderBitacora()"><option value="">Todos los usuarios</option></select></div>
+                        <div class="col-6 col-lg-2 d-flex gap-2">
+                            <button class="btn btn-outline-secondary w-100" title="Limpiar filtros" onclick="limpiarFiltrosBitacora()"><i class="fa-solid fa-rotate-left"></i></button>
+                        </div>
+                    </div>
+                    <!-- Vista: todo o solo auditorías claves -->
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Vista de la bitácora">
+                            <button type="button" class="btn btn-primary fw-semibold" id="bitBtnTodo" onclick="cambiarVistaBitacora('todo')"><i class="fa-solid fa-list me-1"></i>Todo</button>
+                            <button type="button" class="btn btn-outline-danger fw-semibold" id="bitBtnClaves" onclick="cambiarVistaBitacora('claves')"><i class="fa-solid fa-shield-halved me-1"></i>Auditorías claves</button>
+                        </div>
+                        <small class="text-muted" id="bitContador"></small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabla de eventos (la escribe cargarBitacora / renderBitacora) -->
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 tabla-tarjetas">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Fecha y hora</th>
+                                    <th>Usuario</th>
+                                    <th>Acción</th>
+                                    <th>Módulo</th>
+                                    <th>Descripción del evento</th>
+                                    <th>Origen / IP</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tablaBitacoraBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MÓDULO 5: PADRÓN DE USUARIOS -->
+        <!-- Módulo Usuarios: el padrón de todas las cuentas, con botones para crear, editar y activar o desactivar. -->
+        <div id="secUsuarios" class="modulo-vista d-none">
+            <div class="card table-card shadow-sm bg-white">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
+                    <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-address-book text-success me-2"></i>Registro de Usuarios</h5>
+                    <div class="d-flex gap-2 no-print">
+                        <!-- Nuevo Usuario: abre el formulario vacío del modal para registrar un usuario. -->
+                        <button class="btn btn-sm btn-success fw-bold" onclick="abrirModalUsuario()"><i class="fa-solid fa-user-plus me-1"></i>Nuevo Usuario</button>
+                        <!-- Vuelve a cargar el padrón desde la API. -->
+                        <button class="btn btn-sm btn-outline-success" onclick="cargarUsuariosRegistrados()"><i class="fa-solid fa-rotate me-1"></i>Actualizar</button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <!-- Tabla del padrón. Las filas las escribe cargarUsuariosRegistrados(). -->
+                        <table class="table table-hover align-middle mb-0 tabla-tarjetas">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Nombre Completo</th>
+                                    <th>Correo Institucional</th>
+                                    <th>Teléfono</th>
+                                    <th>Rol</th>
+                                    <th>Estado</th>
+                                    <th class="text-center no-print">Acción</th>
+                                </tr>
+                            </thead>
+                            <!-- Aquí cargarUsuariosRegistrados() escribe una fila por usuario. -->
+                            <tbody id="tablaUsuariosBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL NUEVO / EDITAR LIBRO -->
+    <!-- Ventana de cobro de multas: QR fijo de la caseta o efectivo con cambio. -->
+    <style>
+        .cobro-icono { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: #2563eb; color: #fff; font-size: 1.2rem; }
+        .cobro-usuario { background: #eff6ff; border: 1px solid #dbeafe; }
+        .cobro-avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #64748b; color: #fff; font-size: 1.2rem; }
+        .cobro-metodo { border: 2px solid #cbd5e1; border-radius: 16px; background: #fff; padding: 1rem .5rem; color: #1e293b; transition: all .15s; }
+        .cobro-metodo i { font-size: 1.9rem; color: #2563eb; display: block; margin-bottom: .4rem; }
+        .cobro-metodo:hover { border-color: #93c5fd; }
+        .cobro-metodo.activo { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 3px rgba(37, 99, 235, .15); }
+        .cobro-cambio { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+    </style>
+    <div class="modal fade" id="modalCobroMulta" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow-lg">
+                <div class="modal-header border-0 pb-0">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="cobro-icono"><i class="fa-solid fa-credit-card"></i></span>
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0">Registrar pago de multa</h5>
+                            <small class="text-muted">Registra el cobro y desbloquea al usuario.</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="cobro-usuario d-flex align-items-center justify-content-between flex-wrap gap-3 p-3 rounded-3 mb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="cobro-avatar"><i class="fa-solid fa-user"></i></span>
+                            <div>
+                                <div class="fw-bold" id="cobroNombre"></div>
+                                <small class="text-muted" id="cobroCorreo"></small>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">Multa pendiente</span>
+                            <div class="small text-muted mt-1">Monto de la multa</div>
+                            <div class="fs-4 fw-bold text-danger" id="cobroMonto"></div>
+                        </div>
+                    </div>
+
+                    <div class="fw-bold mb-2">Método de pago</div>
+                    <div class="row g-2 mb-3" role="radiogroup" aria-label="Método de pago">
+                        <div class="col-6">
+                            <button type="button" class="cobro-metodo w-100" id="cobroBtnQR" role="radio" aria-checked="false" onclick="elegirMetodoCobro('QR')">
+                                <i class="fa-solid fa-qrcode"></i>
+                                <div class="fw-bold">Pago por QR</div>
+                            </button>
+                        </div>
+                        <div class="col-6">
+                            <button type="button" class="cobro-metodo w-100" id="cobroBtnEfectivo" role="radio" aria-checked="false" onclick="elegirMetodoCobro('Efectivo')">
+                                <i class="fa-solid fa-money-bill-wave"></i>
+                                <div class="fw-bold">Pago en Efectivo</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- QR: el código está impreso en la caseta. No se muestra aquí; el personal confirma que el dinero llegó. -->
+                    <div id="cobroPanelQR" class="alert alert-warning d-flex gap-2 align-items-start mb-0">
+                        <i class="fa-solid fa-circle-info mt-1"></i>
+                        <div>Pídele al usuario que escanee el QR de la caseta. Verifica que el pago haya llegado a la cuenta de la biblioteca antes de registrarlo.</div>
+                    </div>
+
+                    <!-- Efectivo: el monto ya está puesto; el personal escribe lo recibido y el cambio se calcula solo. -->
+                    <div id="cobroPanelEfectivo" class="d-none">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="cobroRecibido" class="form-label fw-bold">Monto recibido (Bs.) <span class="text-danger">*</span></label>
+                                <input type="number" class="form-control form-control-lg fw-bold" id="cobroRecibido" min="0" step="0.01" inputmode="decimal" placeholder="0,00" oninput="actualizarCambioCobro()">
+                            </div>
+                            <div class="col-md-6">
+                                <div class="fw-bold mb-1">Cambio</div>
+                                <div class="cobro-cambio rounded-3 px-3 py-2 fs-4 fw-bold" id="cobroCambio">Bs. 0,00</div>
+                            </div>
+                        </div>
+                        <div class="small text-danger mt-2 d-none" id="cobroAviso">El dinero recibido no alcanza para cubrir la multa.</div>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light fw-bold px-4" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary fw-bold px-4" id="cobroBtnConfirmar" onclick="confirmarCobroMulta()" disabled>
+                        <i class="fa-solid fa-check me-1"></i>Registrar pago y desbloquear
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalLibro" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold" id="modalLibroTitulo">Registrar Nuevo Libro</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Formulario del libro: si el campo oculto lib_id es 0 se crea un libro nuevo; si tiene un número, se edita ese libro. -->
+                    <form id="formLibro">
+                        <input type="hidden" id="lib_id" value="0">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Título del Libro *</label>
+                            <input type="text" class="form-control" id="lib_titulo" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Autor(es) *</label>
+                            <input type="text" class="form-control" id="lib_autores" required>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">ISBN / Código</label>
+                                <input type="text" class="form-control" id="lib_isbn">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Año Publicación</label>
+                                <input type="number" class="form-control" id="lib_anio" value="2024">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Cantidad de Copias / Ejemplares</label>
+                            <input type="number" class="form-control" id="lib_copias" value="1" min="1">
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold">Guardar Libro</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL NUEVO / EDITAR USUARIO -->
+    <div class="modal fade" id="modalUsuario" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold" id="modalUsuarioTitulo">Registrar Nuevo Usuario</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Formulario del usuario. Si es nuevo, primero se envía un código al correo y luego se pide para guardar. -->
+                    <form id="formUsuario">
+                        <input type="hidden" id="usr_id" value="0">
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Nombres *</label>
+                                <input type="text" class="form-control" id="usr_nombres" required>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Apellidos</label>
+                                <input type="text" class="form-control" id="usr_apellidos">
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Correo Institucional *</label>
+                            <input type="email" class="form-control" id="usr_correo" required>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <!-- Contraseña: al editar se deja vacía si no se quiere cambiar. El botón del ojo muestra u oculta el texto. -->
+                                <label class="form-label fw-bold">Contraseña</label>
+                                <div class="input-group"><input type="password" class="form-control" id="usr_password" placeholder="Mínimo 8 caracteres (vacío al editar)" autocomplete="new-password"><button class="btn btn-outline-secondary" type="button" id="usr_verClave" onclick="alternarClaveUsuario()" title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña"><i class="fa-solid fa-eye" id="usr_verClaveIcono"></i></button></div>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">CI / Registro</label>
+                                <input type="text" class="form-control" id="usr_codigo">
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Teléfono</label>
+                                <input type="text" class="form-control" id="usr_telefono">
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label fw-bold">Rol de Usuario</label>
+                                <select class="form-select" id="usr_rol">
+                                    <option value="3" selected>Estudiante</option>
+                                    <option value="2">Bibliotecario</option>
+                                    <option value="1">Administrador</option>
+                                </select>
+                            </div>
+                        </div>
+                        <!-- Campo del código de verificación: está oculto y aparece después de enviar el código al correo. -->
+                        <div id="usr_bloqueOtp" class="mb-3 d-none"><label class="form-label fw-bold">Código de verificación</label><input type="text" class="form-control" id="usr_otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 dígitos enviados al correo del usuario"><div class="form-text">Se envió un código al correo del nuevo usuario para confirmar que es suyo.</div></div>
+                        <button type="submit" class="btn btn-success w-100 fw-bold" id="usr_btnGuardar">Guardar Usuario</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="../js/config.js"></script>
+    <!-- Guarda de página: si no hay sesión manda al login; si es estudiante o docente manda al portal. -->
+    <script>SEMSAD.exigirSesion(true);</script>
+    <script>
+        // Guardan los modales de Bootstrap (libro y usuario) para abrirlos y cerrarlos desde el código.
+        let modalLibroBS, modalUsuarioBS;
+
+        // Al cargar la página: crea los modales, conecta los formularios, carga el dashboard y arranca la actualización automática.
+        document.addEventListener('DOMContentLoaded', () => {
+            modalLibroBS = new bootstrap.Modal(document.getElementById('modalLibro'));
+            modalUsuarioBS = new bootstrap.Modal(document.getElementById('modalUsuario'));
+            
+            // Conecta el envío de los formularios de libro y de usuario con sus funciones.
+            document.getElementById('formLibro').addEventListener('submit', guardarLibroSubmit);
+            document.getElementById('formUsuario').addEventListener('submit', guardarUsuarioSubmit);
+
+            // Primera carga de los indicadores.
+            cargarDashboard();
+
+            // Se actualiza sola cada 15 segundos
+            // Cada 15 segundos actualiza solo lo que está abierto: dashboard, ventanilla y multas.
+            setInterval(() => {
+                // Si la pestaña no está a la vista, no hace llamadas al servidor.
+                if (document.hidden) return;
+                if (!document.getElementById('secDashboard').classList.contains('d-none')) cargarDashboard();
+                if (!document.getElementById('secVentanilla').classList.contains('d-none')) cargarVentanilla(true);
+                if (!document.getElementById('secMultas').classList.contains('d-none')) cargarMultas();
+            }, 15000);
+        });
+
+        // Muestra el módulo elegido: oculta los demás, marca la opción del menú, cambia el título y carga sus datos.
+        function verModulo(nombreModulo, elemento) {
+            document.querySelectorAll('.modulo-vista').forEach(el => el.classList.add('d-none'));
+            document.querySelectorAll('.sidebar-menu .nav-link').forEach(link => link.classList.remove('active'));
+
+            if (elemento) elemento.classList.add('active');
+
+            // Títulos que aparecen arriba a la derecha para cada módulo.
+            const titulos = {
+                'dashboard': 'Dashboard',
+                'inventario': 'Inventario de Libros',
+                'ventanilla': 'Ventanilla de Atención',
+                'multas': 'Control de Multas y Sanciones',
+                'caja': 'Cierre de caja',
+                'comprobantes': 'Comprobantes',
+                'avisos': 'Avisos de vencimiento',
+                'reportes': 'Reportes e Indicadores',
+                'bitacora': 'Bitácora de Actividades',
+                'usuarios': 'Padrón de Usuarios Registrados'
+            };
+            document.getElementById('tituloPagina').innerText = titulos[nombreModulo] || 'Dashboard';
+
+            // Según el módulo, muestra su sección y llama a la función que carga sus datos.
+            if (nombreModulo === 'inventario') {
+                document.getElementById('secInventario').classList.remove('d-none');
+                cargarInventario();
+            } else if (nombreModulo === 'multas') {
+                document.getElementById('secMultas').classList.remove('d-none');
+                cargarMultas();
+            } else if (nombreModulo === 'reportes') {
+                document.getElementById('secReportes').classList.remove('d-none');
+                cargarReportes();
+                cargarEstadisticas();
+            } else if (nombreModulo === 'bitacora') {
+                document.getElementById('secBitacora').classList.remove('d-none');
+                cargarBitacora();
+            } else if (nombreModulo === 'usuarios') {
+                document.getElementById('secUsuarios').classList.remove('d-none');
+                cargarUsuariosRegistrados();
+            } else if (nombreModulo === 'ventanilla') {
+                document.getElementById('secVentanilla').classList.remove('d-none');
+                cargarVentanilla();
+                cargarFormularioVentanilla();
+            } else if (nombreModulo === 'caja') {
+                document.getElementById('secCaja').classList.remove('d-none');
+                cargarCaja();
+            } else if (nombreModulo === 'comprobantes') {
+                document.getElementById('secComprobantes').classList.remove('d-none');
+                cargarComprobantes(comprobTipo);
+            } else if (nombreModulo === 'avisos') {
+                document.getElementById('secAvisos').classList.remove('d-none');
+                cargarAvisos();
+            } else {
+                // Si no coincide ningún módulo (o es el dashboard), muestra el Dashboard.
+                document.getElementById('secDashboard').classList.remove('d-none');
+                cargarDashboard();
+            }
+        }
+
+        // Pide los indicadores del día a la API y escribe los tres números en las tarjetas.
+        async function cargarDashboard() {
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/obtener_dashboard_sirve_para_indicadores_del_dia.php', { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    document.getElementById('statTotalLibros').innerText = res.total_libros;
+                    document.getElementById('statDisponibles').innerText = res.disponibles;
+                    document.getElementById('statPrestamos').innerText = res.prestamos_activos;
+                }
+            } catch (e) { console.error("Error dashboard:", e); }
+        }
+
+        // Pide el catálogo y dibuja la tabla del inventario, con estado, copias y botones.
+        async function cargarInventario() {
+            const tbody = document.getElementById('tablaInventarioBody');
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4">Cargando inventario...</td></tr>';
+
+            try {
+                // Llamada GET al catálogo; la lista viene en res.libros.
+                const resp = await fetch(window.SEMSAD_API + '/obtener_libros_sirve_para_mostrar_catalogo.php', { credentials: 'include' });
+                const res = await resp.json();
+                const lista = res.libros || [];
+
+                if (res.status === 'success' && lista.length > 0) {
+                    tbody.innerHTML = '';
+                    lista.forEach(libro => {
+                        // Copias disponibles: usa stock_disponible o, si no existe, el campo disponible.
+                        const stockDisp = libro.stock_disponible !== undefined ? libro.stock_disponible : (libro.disponible || 0);
+                        // Verde si hay copias disponibles; rojo si está agotado.
+                        const badge = stockDisp > 0
+                            ? `<span class="badge bg-success py-2 px-3">Disponible (${SEMSAD.esc(stockDisp)})</span>`
+                            : `<span class="badge bg-danger py-2 px-3">Agotado</span>`;
+
+                        // Agrega una fila por libro. Los botones de editar, ejemplares y eliminar llaman a sus funciones.
+                        tbody.innerHTML += `
+                            <tr>
+                                <td class="fw-bold">#${SEMSAD.esc(libro.id_material)}</td>
+                                <td class="fw-bold text-primary">${SEMSAD.esc(libro.titulo)}</td>
+                                <td>${SEMSAD.esc(libro.autores)}</td>
+                                <td class="font-monospace text-muted">${SEMSAD.esc(libro.isbn)}</td>
+                                <td>${SEMSAD.esc(libro.agno_publicacion)}</td>
+                                <td>${badge}</td>
+                                <td class="text-center no-print">
+                                    <button class="btn btn-warning btn-sm fw-bold me-1" onclick="editarLibro(${Number(libro.id_material)}, ${SEMSAD.jsArg(libro.titulo)}, ${SEMSAD.jsArg(libro.autores)}, ${SEMSAD.jsArg(libro.isbn)}, ${SEMSAD.jsArg(libro.agno_publicacion)}, ${Number(libro.total_ejemplares) || 1})"><i class="fa-solid fa-pen-to-square"></i></button>
+                                    <button class="btn btn-outline-secondary btn-sm fw-bold me-1" onclick="verEjemplares(${Number(libro.id_material)}, ${SEMSAD.jsArg(libro.titulo)})" title="Ver y gestionar ejemplares"><i class="fa-solid fa-copy"></i></button>
+                                    <button class="btn btn-danger btn-sm fw-bold" onclick="eliminarLibro(${Number(libro.id_material)}, ${SEMSAD.jsArg(libro.titulo)})"><i class="fa-solid fa-trash"></i></button>
+                                </td>
+                            </tr>`;
+                    });
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No existen libros registrados.</td></tr>';
+                }
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Error al consultar el inventario.</td></tr>';
+            }
+        }
+
+        // Abre el modal de libro vacío (modo nuevo: el id oculto queda en 0).
+        function abrirModalLibro() {
+            document.getElementById('modalLibroTitulo').innerText = 'Registrar Nuevo Libro';
+            document.getElementById('lib_id').value = 0;
+            document.getElementById('formLibro').reset();
+            modalLibroBS.show();
+        }
+
+        // Abre el mismo modal con los datos del libro para editarlo.
+        function editarLibro(id, titulo, autores, isbn, anio, totalCopias) {
+            document.getElementById('modalLibroTitulo').innerText = 'Editar Libro';
+            document.getElementById('lib_id').value = id;
+            document.getElementById('lib_titulo').value = titulo;
+            document.getElementById('lib_autores').value = autores;
+            document.getElementById('lib_isbn').value = isbn;
+            document.getElementById('lib_anio').value = anio;
+            document.getElementById('lib_copias').value = totalCopias;
+            modalLibroBS.show();
+        }
+
+        // Guarda el libro: lee el formulario, envía los datos a la API y, si todo salió bien, cierra el modal y actualiza la tabla y los indicadores.
+        async function guardarLibroSubmit(e) {
+            e.preventDefault();
+            // Arma los datos del libro. El id es 0 para un libro nuevo; si no, es el id del libro que se edita.
+            const data = {
+                id_material: parseInt(document.getElementById('lib_id').value) || 0,
+                titulo: document.getElementById('lib_titulo').value,
+                autores: document.getElementById('lib_autores').value,
+                isbn: document.getElementById('lib_isbn').value,
+                agno_publicacion: parseInt(document.getElementById('lib_anio').value) || 2024,
+                num_ejemplares: parseInt(document.getElementById('lib_copias').value) || 1
+            };
+
+            try {
+                // Llamada POST a la API para crear o editar el libro.
+                const resp = await fetch(window.SEMSAD_API + '/guardar_libro_sirve_para_crear_o_editar_material.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify(data)
+                });
+                const res = await resp.json();
+
+                // Éxito: aviso verde, cierra el modal y recarga el inventario y los indicadores.
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    modalLibroBS.hide();
+                    cargarInventario();
+                    cargarDashboard();
+                } else {
+                    alert(res.mensaje || 'Error al guardar libro.');
+                }
+            } catch (ex) { alert("Error de conexión al guardar libro."); }
+        }
+
+        // Elimina el libro y sus copias, después de que el personal confirme.
+        async function eliminarLibro(id, titulo) {
+            if (!confirm(`¿Estás seguro de eliminar el libro "${titulo}" y sus copias?`)) return;
+
+            try {
+                // Llamada POST a la API con el id del libro a eliminar.
+                const resp = await fetch(window.SEMSAD_API + '/eliminar_libro_sirve_para_quitar_material.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_material: id })
+                });
+                const res = await resp.json();
+
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    cargarInventario();
+                    cargarDashboard();
+                } else {
+                    alert(res.mensaje || 'Error al eliminar libro.');
+                }
+            } catch (ex) { alert("Error de conexión al eliminar libro."); }
+        }
+
+        // Pide los préstamos y dibuja la tabla de ventanilla. Con silencioso = true no muestra el texto de cargando (se usa en la actualización automática).
+        async function cargarVentanilla(silencioso) {
+            const tbody = document.getElementById('tablaVentanillaBody');
+            if (silencioso !== true) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4">Cargando ventanilla...</td></tr>';
+
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/listar_prestamos_sirve_para_panel_admin.php', { credentials: 'include' });
+                const res = await resp.json();
+                const lista = res.prestamos || [];
+
+                // Si hay préstamos, arma una fila por cada uno.
+                if (res.status === 'success' && lista.length > 0) {
+                    tbody.innerHTML = '';
+                    lista.forEach(p => {
+                        // Estado: Solicitado (amarillo, falta entregar), Vencido/Con Mora (rojo) o Activo (azul).
+                        const estado = p.estado || 'Activo';
+                        const pendiente = estado === 'Solicitado';
+                        const badge = pendiente
+                            ? `<span class="badge bg-warning text-dark py-2 px-3"><i class="fa-solid fa-hourglass-half me-1"></i>Solicitado</span>`
+                            : (estado === 'Vencido' || estado === 'Con Mora')
+                                ? `<span class="badge bg-danger py-2 px-3">${SEMSAD.esc(estado)}</span>`
+                                : `<span class="badge bg-primary py-2 px-3">Activo</span>`;
+                        const fechaLimite = pendiente ? '<span class="text-muted">Por entregar</span>' : SEMSAD.esc(p.dueDate);
+                        // Autorizar siempre visible: activo en pedidos pendientes (confirma la entrega física),
+                        // deshabilitado en préstamos ya entregados. Devuelto aparece junto a él cuando hay préstamo activo.
+                        const btnAutorizar = pendiente
+                            ? `<button class="btn btn-success btn-sm fw-bold px-3" onclick="confirmarEntrega(${Number(p.id)}, ${SEMSAD.jsArg(p.bookTitle)})"><i class="fa-solid fa-check me-1"></i> Autorizar</button>`
+                            : `<button class="btn btn-success btn-sm fw-bold px-3" disabled title="Este préstamo ya fue autorizado"><i class="fa-solid fa-check me-1"></i> Autorizado</button>`;
+                        const acciones = `<div class="d-flex flex-wrap gap-1 justify-content-center">${btnAutorizar}${pendiente
+                            ? `<button class="btn btn-outline-danger btn-sm fw-bold px-3" onclick="cancelarSolicitud(${Number(p.id)}, ${SEMSAD.jsArg(p.bookTitle)})"><i class="fa-solid fa-xmark me-1"></i> Cancelar</button>`
+                            : `<button class="btn btn-success btn-sm fw-bold px-3" onclick="registrarDevolucion(${Number(p.id)}, ${SEMSAD.jsArg(p.bookTitle)})"><i class="fa-solid fa-rotate-left me-1"></i> Devuelto</button>`}</div>`;
+
+                        // Agrega la fila: usuario, CI, teléfono, libro con su código, fecha límite, estado y el botón Devuelto.
+                        tbody.innerHTML += `
+                            <tr>
+                                <td><div class="fw-bold">${SEMSAD.esc(p.userName)}</div><small class="text-muted">${SEMSAD.esc(p.userCorreo)}</small></td>
+                                <td><span class="badge bg-light text-dark border">${SEMSAD.esc(p.userCi)}</span></td>
+                                <td>${SEMSAD.esc(p.userTelefono || 'Sin teléfono')}</td>
+                                <td class="fw-bold text-primary">${SEMSAD.esc(p.bookTitle)}<br><small class="text-muted fw-normal">Código: ${SEMSAD.esc(p.bookCodigo || '')} · Prestado: ${SEMSAD.esc(p.fechaSalida || '')}</small></td>
+                                <td class="text-muted" data-label="Fecha límite">${fechaLimite}</td>
+                                <td data-label="Estado">${badge}</td>
+                                <td class="text-center no-print">${acciones}</td>
+                            </tr>`;
+                    });
+                } else if (res.status !== 'success') {
+                    // Si la API respondió con error, muestra su mensaje en rojo.
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger"><i class="fa-solid fa-triangle-exclamation me-2"></i>${SEMSAD.esc(res.mensaje || 'No se pudo cargar la ventanilla.')}</td></tr>`;
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No hay préstamos activos.</td></tr>';
+                }
+            } catch (e) { tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Error al cargar ventanilla.</td></tr>'; }
+        }
+
+        // Confirma que el libro SÍ fue entregado al estudiante: la solicitud pasa a préstamo activo con plazo de 7 días.
+        async function confirmarEntrega(idPrestamo, titulo) {
+            if (!confirm(`¿Confirmas que entregaste el libro "${titulo}" al estudiante?\nEl plazo de 7 días empieza hoy.`)) return;
+            await enviarAccionVentanilla('confirmar_entrega_prestamo_sirve_para_confirmar_recogida.php', idPrestamo);
+        }
+
+        // Cancela una solicitud que todavía no se entregó; el libro vuelve a quedar disponible.
+        async function cancelarSolicitud(idPrestamo, titulo) {
+            if (!confirm(`¿Cancelar la solicitud del libro "${titulo}"? El libro volverá a quedar disponible.`)) return;
+            await enviarAccionVentanilla('cancelar_solicitud_prestamo_sirve_para_cancelar.php', idPrestamo);
+        }
+
+        // Envía una acción sobre un préstamo a la API y actualiza la ventanilla y los indicadores.
+        async function enviarAccionVentanilla(archivo, idPrestamo) {
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/' + archivo, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_prestamo: idPrestamo })
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    cargarVentanilla();
+                    cargarDashboard();
+                } else { alert(res.mensaje || 'No se pudo completar la acción.'); }
+            } catch (ex) { alert('Error de conexión con el servidor.'); }
+        }
+
+        // Confirma y registra la devolución de un libro desde la ventanilla.
+        async function registrarDevolucion(idPrestamo, titulo) {
+            if (!confirm(`¿Confirmas la devolución del libro "${titulo}"?`)) return;
+
+            try {
+                // Llamada POST a la API con el id del préstamo.
+                const resp = await fetch(window.SEMSAD_API + '/devolver_libro_sirve_para_devolucion_desde_ventanilla.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_prestamo: idPrestamo })
+                });
+                const res = await resp.json();
+                // Éxito: aviso verde y recarga la ventanilla y los indicadores. Si falla, muestra una alerta con el mensaje.
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    cargarVentanilla();
+                    cargarDashboard();
+                } else { alert(res.mensaje); }
+            } catch (ex) { alert("Error al procesar devolución."); }
+        }
+
+        /* ==================== MÓDULO DE MULTAS Y SANCIONES ==================== */
+        // Pide las multas a la API y dibuja la tabla. Lee la respuesta como texto para detectar errores del servidor que no son JSON.
+        async function cargarMultas() {
+            const tbody = document.getElementById('tablaMultasBody');
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4"><i class="fa-solid fa-spinner fa-spin text-danger me-2"></i>Cargando datos de multas...</td></tr>';
+
+            try {
+                // Llamada GET a la API de multas.
+                const resp = await fetch(window.SEMSAD_API + '/obtener_multas_sirve_para_cobrar_y_ver_mora.php', { credentials: 'include' });
+                // La respuesta se lee como texto antes de convertirla a JSON.
+                const text = await resp.text();
+                
+                // Intenta convertir el texto a un objeto JSON.
+                let res;
+                try {
+                    res = JSON.parse(text);
+                } catch(jsonErr) {
+                    // Si no es JSON (por ejemplo, un error de PHP), muestra el inicio del texto recibido en la tabla.
+                    console.error("Respuesta PHP no es un JSON válido:", text);
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger"><i class="fa-solid fa-triangle-exclamation me-2"></i>Error en servidor PHP: ${SEMSAD.esc(text.substring(0, 120))}</td></tr>`;
+                    return;
+                }
+
+                // Si la API respondió bien: dibuja una fila por multa, o un mensaje si no hay ninguna.
+                if (res.status === 'success') {
+                    const lista = res.data || [];
+                    window.multasActuales = lista;
+                    if (lista.length > 0) {
+                        tbody.innerHTML = '';
+                        lista.forEach(m => {
+                            // Estado de la cuenta del usuario: Activo (verde); cualquier otro, como Suspendido (rojo).
+                            const estadoUser = m.estado_usuario || 'Suspendido';
+                            const badgeUser = (estadoUser === 'Activo')
+                                ? `<span class="badge bg-success py-2 px-3">Activo</span>`
+                                : `<span class="badge bg-danger py-2 px-3">${SEMSAD.esc(estadoUser)}</span>`;
+
+                            // Agrega la fila de la multa. El botón abre la ventana de cobro (abrirCobroMulta) con el id de la multa.
+                            tbody.innerHTML += `
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold">${SEMSAD.esc(m.nombres)} ${SEMSAD.esc(m.apellidos || '')}</div>
+                                        <small class="text-muted">${SEMSAD.esc(m.correo)}</small>
+                                    </td>
+                                    <td><span class="badge bg-secondary">${SEMSAD.esc(m.tipo_multa || 'Por Mora')}</span></td>
+                                    <td class="text-muted fw-bold">${SEMSAD.esc(m.fecha_limite || 'N/A')}</td>
+                                    <td><strong class="text-danger fs-6">${parseFloat(m.monto).toFixed(2)} Bs.</strong></td>
+                                    <td>${badgeUser}</td>
+                                    <td class="text-center no-print">
+                                        <button class="btn btn-success btn-sm fw-bold px-3" onclick="abrirCobroMulta(${Number(m.id_multa)})">
+                                            <i class="fa-solid fa-cash-register me-1"></i> Cobrar y Desbloquear
+                                        </button>
+                                    </td>
+                                </tr>`;
+                        });
+                    } else {
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fa-solid fa-circle-check text-success fs-5 me-2"></i>No hay multas pendientes ni morosos registrados.</td></tr>';
+                    }
+                } else {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger"><i class="fa-solid fa-triangle-exclamation me-2"></i>${SEMSAD.esc(res.message || res.mensaje || 'Error al consultar multas.')}</td></tr>`;
+                }
+            } catch (e) {
+                console.error("Error de red al cargar multas:", e);
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger"><i class="fa-solid fa-plug-circle-xmark me-2"></i>Error de conexión: ${SEMSAD.esc(e.message)}</td></tr>`;
+            }
+        }
+
+        // ===== Utilidades de estas secciones =====
+        // "AAAA-MM-DD hh:mm:ss" -> "DD/MM/AAAA hh:mm"
+        function fechaHoraES(v) {
+            if (!v) return '—';
+            const [f, h] = String(v).split(' ');
+            const [y, m, d] = f.split('-');
+            return `${d}/${m}/${y}` + (h ? ' ' + h.slice(0, 5) : '');
+        }
+        // Fecha de hoy en hora local (no en UTC), formato AAAA-MM-DD.
+        function hoyLocalISO() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // ===== Avisos de vencimiento: pestañas con contador, paginación y envío manual =====
+        let avisosLista = [];
+        let avisoTab = 'proximo';
+        let avisoPagina = 1;
+        function cambiarTabAviso(tab) {
+            avisoTab = tab;
+            avisoPagina = 1;
+            document.getElementById('avisoTabProximo').className = 'btn fw-bold ' + (tab === 'proximo' ? 'btn-warning text-dark' : 'btn-outline-secondary');
+            document.getElementById('avisoTabVencido').className = 'btn fw-bold ' + (tab === 'vencido' ? 'btn-danger' : 'btn-outline-secondary');
+            renderAvisos();
+        }
+        function cambiarPorPaginaAviso() { avisoPagina = 1; renderAvisos(); }
+        function irPaginaAviso(p) { avisoPagina = p; renderAvisos(); }
+        async function cargarAvisos() {
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/avisos_sirve_para_vencimiento_y_correo.php', { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') { SEMSAD.toast(res.mensaje || 'No se pudieron cargar los avisos.', 'error'); return; }
+                avisosLista = [...res.proximos, ...res.vencidos];
+                document.getElementById('avisoCntProximos').innerText = res.proximos.length;
+                document.getElementById('avisoCntVencidos').innerText = res.vencidos.length;
+                cambiarTabAviso(avisoTab);
+            } catch (e) {
+                console.error('Avisos:', e);
+                SEMSAD.toast('Error de conexión al cargar los avisos.', 'error');
+            }
+        }
+        function renderAvisos() {
+            const tbody = document.getElementById('avisoTbody');
+            const porPagina = Number(document.getElementById('avisoPorPagina').value) || 10;
+            const filas = avisosLista.filter(a => a.grupo === avisoTab);
+            const totalPaginas = Math.max(1, Math.ceil(filas.length / porPagina));
+            if (avisoPagina > totalPaginas) avisoPagina = totalPaginas;
+            const inicio = (avisoPagina - 1) * porPagina;
+            const pagina = filas.slice(inicio, inicio + porPagina);
+            document.getElementById('avisoTodos').checked = false;
+
+            if (!pagina.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fa-solid fa-circle-check text-success me-2"></i>No hay préstamos en esta pestaña.</td></tr>';
+            } else {
+                tbody.innerHTML = pagina.map(a => {
+                    const estadoBadge = a.grupo === 'vencido'
+                        ? `<span class="badge bg-danger">Vencido</span>`
+                        : `<span class="badge bg-warning text-dark">Vence en ${Number(a.dias)} día(s)</span>`;
+                    const aviso = a.aviso_enviado
+                        ? `<div class="small text-success mt-1"><i class="fa-solid fa-check me-1"></i>Aviso enviado ${SEMSAD.esc(fechaHoraES(a.aviso_enviado))}</div>`
+                        : `<div class="small text-muted mt-1">Aviso pendiente</div>`;
+                    return `<tr>
+                        <td><input class="form-check-input avisoCheck" type="checkbox" value="${Number(a.id)}"></td>
+                        <td><div class="fw-bold">${SEMSAD.esc(a.usuario)}</div><small class="text-muted">${SEMSAD.esc(a.correo || 'Sin correo')}</small></td>
+                        <td>${SEMSAD.esc(a.libro)}</td>
+                        <td>${SEMSAD.esc(fechaHoraES(a.fecha_salida))}</td>
+                        <td class="fw-bold">${SEMSAD.esc(fechaHoraES(a.fecha_limite))}</td>
+                        <td>${estadoBadge}${aviso}</td>
+                    </tr>`;
+                }).join('');
+            }
+
+            const desde = filas.length ? inicio + 1 : 0;
+            const hasta = Math.min(inicio + porPagina, filas.length);
+            document.getElementById('avisoResumen').innerText = filas.length ? `Mostrando ${desde}–${hasta} de ${filas.length}` : 'Sin registros';
+            let nav = `<li class="page-item ${avisoPagina <= 1 ? 'disabled' : ''}"><button class="page-link" onclick="irPaginaAviso(${avisoPagina - 1})">Anterior</button></li>`;
+            for (let i = 1; i <= totalPaginas; i++) {
+                nav += `<li class="page-item ${i === avisoPagina ? 'active' : ''}"><button class="page-link" onclick="irPaginaAviso(${i})">${i}</button></li>`;
+            }
+            nav += `<li class="page-item ${avisoPagina >= totalPaginas ? 'disabled' : ''}"><button class="page-link" onclick="irPaginaAviso(${avisoPagina + 1})">Siguiente</button></li>`;
+            document.getElementById('avisoPaginacion').innerHTML = nav;
+        }
+        function marcarTodosAvisos(marcar) {
+            document.querySelectorAll('.avisoCheck').forEach(c => c.checked = marcar);
+        }
+        async function enviarAvisos() {
+            const ids = [...document.querySelectorAll('.avisoCheck:checked')].map(c => Number(c.value));
+            if (!ids.length) { SEMSAD.toast('Marca al menos un préstamo.', 'warning'); return; }
+            const reenviar = document.getElementById('avisoReenviar').checked;
+            const btn = document.getElementById('avisoBtnEnviar');
+            btn.disabled = true;
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/avisos_sirve_para_vencimiento_y_correo.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    body: JSON.stringify({ ids, reenviar })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'Proceso terminado.', res.status === 'success' ? 'success' : 'error');
+                cargarAvisos();
+            } catch (e) {
+                console.error('Enviar avisos:', e);
+                SEMSAD.toast('Error de conexión al enviar los avisos.', 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // ===== Cierre de caja =====
+        async function cargarCaja() {
+            const input = document.getElementById('cajaFecha');
+            input.max = hoyLocalISO();
+            if (!input.value) input.value = hoyLocalISO();
+            if (input.value > input.max) input.value = input.max;
+            try {
+                const resp = await fetch(`${window.SEMSAD_API}/caja_sirve_para_cierre_diario.php?fecha=${encodeURIComponent(input.value)}`, { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') { SEMSAD.toast(res.mensaje || 'No se pudo cargar la caja.', 'error'); return; }
+                renderCaja(res);
+                cargarHistorialCaja();
+            } catch (e) {
+                console.error('Caja:', e);
+                SEMSAD.toast('Error de conexión al cargar la caja.', 'error');
+            }
+        }
+        function renderCaja(r) {
+            document.getElementById('cajaTotal').innerText = formatoBs(r.total_general);
+            document.getElementById('cajaNTotal').innerText = `${r.operaciones.length} cobro(s)`;
+            document.getElementById('cajaQR').innerText = formatoBs(r.total_qr);
+            document.getElementById('cajaNQR').innerText = `${r.num_qr} operación(es)`;
+            document.getElementById('cajaEf').innerText = formatoBs(r.total_efectivo);
+            document.getElementById('cajaNEf').innerText = `${r.num_efectivo} operación(es) en efectivo`;
+
+            const tbody = document.getElementById('cajaTbody');
+            tbody.innerHTML = r.operaciones.length
+                ? r.operaciones.map(o => `<tr>
+                    <td>${SEMSAD.esc(o.hora)}</td>
+                    <td class="fw-bold">${SEMSAD.esc(o.usuario)}</td>
+                    <td>${SEMSAD.esc(o.concepto)}</td>
+                    <td><span class="badge ${o.metodo === 'QR' ? 'bg-info text-dark' : (o.metodo === 'Efectivo' ? 'bg-success' : 'bg-secondary')}">${SEMSAD.esc(o.metodo)}</span></td>
+                    <td>${SEMSAD.esc(o.responsable)}</td>
+                    <td class="text-end fw-bold">${formatoBs(o.monto)}</td></tr>`).join('')
+                : '<tr><td colspan="6" class="text-center py-4 text-muted">No hubo cobros este día.</td></tr>';
+
+            const panel = document.getElementById('cajaPanelCierre');
+            const c = r.cierre;
+            if (!c) {
+                document.getElementById('cajaDif').innerText = '—';
+                document.getElementById('cajaDifTxt').innerText = 'Sin cierre registrado';
+                panel.innerHTML = `
+                    <div class="fw-bold mb-2"><i class="fa-solid fa-lock me-1 text-primary"></i>Cierre del día ${SEMSAD.esc(fechaHoraES(r.fecha).slice(0, 10))}</div>
+                    <p class="small text-muted mb-2">Cuenta el efectivo físico de la caja (sin el QR) y regístralo. El sistema calcula la diferencia.</p>
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <div><label class="form-label small fw-bold mb-1" for="cajaFisico">Efectivo contado (Bs.)</label><input type="number" min="0" step="0.01" class="form-control" id="cajaFisico" style="max-width:220px"></div>
+                        <button class="btn btn-primary fw-bold" onclick="cerrarCaja('${SEMSAD.esc(r.fecha)}')"><i class="fa-solid fa-lock me-1"></i>Cerrar caja</button>
+                    </div>`;
+            } else {
+                const dif = Number(c.diferencia);
+                const etiqueta = dif === 0 ? 'Cuadra' : (dif < 0 ? 'Faltante' : 'Sobrante');
+                const color = dif === 0 ? 'text-success' : 'text-danger';
+                document.getElementById('cajaDif').innerHTML = `<span class="${color}">${formatoBs(dif)}</span>`;
+                document.getElementById('cajaDifTxt').innerText = etiqueta;
+                panel.innerHTML = `
+                    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                        <div>
+                            <div class="fw-bold mb-1"><i class="fa-solid fa-circle-check text-success me-1"></i>Cierre registrado</div>
+                            <div class="small">Efectivo contado: <b>${formatoBs(c.efectivo_fisico)}</b> · Efectivo esperado: <b>${formatoBs(c.total_efectivo)}</b> · Resultado: <b class="${color}">${etiqueta} ${dif !== 0 ? formatoBs(Math.abs(dif)) : ''}</b></div>
+                            <div class="small text-muted">Registrado el ${SEMSAD.esc(fechaHoraES(c.fecha_registro))} por ${SEMSAD.esc(((c.nombres || '') + ' ' + (c.apellidos || '')).trim() || '—')}</div>
+                            ${c.motivo_correccion ? `<div class="small text-warning-emphasis mt-1"><i class="fa-solid fa-pen me-1"></i>Corregido el ${SEMSAD.esc(fechaHoraES(c.fecha_correccion))}: ${SEMSAD.esc(c.motivo_correccion)}</div>` : ''}
+                        </div>
+                        <button class="btn btn-sm btn-outline-warning fw-bold no-print" onclick="mostrarCorreccionCaja(${Number(c.id_cierre)}, ${Number(c.efectivo_fisico)})"><i class="fa-solid fa-pen me-1"></i>Corregir</button>
+                    </div>
+                    <div id="cajaCorreccion" class="d-none mt-3 border-top pt-3">
+                        <div class="d-flex flex-wrap gap-2 align-items-end">
+                            <div><label class="form-label small fw-bold mb-1" for="cajaNuevoFisico">Nuevo efectivo contado (Bs.)</label><input type="number" min="0" step="0.01" class="form-control" id="cajaNuevoFisico" style="max-width:220px"></div>
+                            <div class="flex-grow-1"><label class="form-label small fw-bold mb-1" for="cajaMotivo">Motivo de la corrección</label><input type="text" class="form-control" id="cajaMotivo" maxlength="255" placeholder="Ej.: se contó mal un billete"></div>
+                            <button class="btn btn-warning fw-bold" onclick="corregirCierre(${Number(c.id_cierre)})">Guardar corrección</button>
+                        </div>
+                        <div class="small text-muted mt-1">La corrección queda registrada en la bitácora con el valor anterior y el nuevo.</div>
+                    </div>`;
+            }
+        }
+        async function cerrarCaja(fecha) {
+            const fisico = document.getElementById('cajaFisico').value.replace(',', '.');
+            if (fisico === '') { SEMSAD.toast('Escribe el efectivo contado.', 'warning'); return; }
+            if (!confirm('¿Registrar el cierre de caja de este día? Después solo se puede corregir con motivo.')) return;
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/caja_sirve_para_cierre_diario.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    body: JSON.stringify({ accion: 'cerrar', fecha, efectivo_fisico: fisico })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'Cierre procesado.', res.status === 'success' ? 'success' : 'error');
+                cargarCaja();
+            } catch (e) {
+                console.error('Cierre:', e);
+                SEMSAD.toast('Error de conexión al cerrar la caja.', 'error');
+            }
+        }
+        function mostrarCorreccionCaja(idCierre, fisicoActual) {
+            const box = document.getElementById('cajaCorreccion');
+            box.classList.remove('d-none');
+            document.getElementById('cajaNuevoFisico').value = fisicoActual;
+            box.dataset.id = idCierre;
+        }
+        async function corregirCierre(idCierre) {
+            const fisico = document.getElementById('cajaNuevoFisico').value.replace(',', '.');
+            const motivo = document.getElementById('cajaMotivo').value.trim();
+            if (fisico === '') { SEMSAD.toast('Escribe el nuevo efectivo contado.', 'warning'); return; }
+            if (motivo.length < 5) { SEMSAD.toast('Escribe el motivo de la corrección.', 'warning'); return; }
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/caja_sirve_para_cierre_diario.php', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    body: JSON.stringify({ accion: 'corregir', id_cierre: idCierre, efectivo_fisico: fisico, motivo })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje || 'Corrección procesada.', res.status === 'success' ? 'success' : 'error');
+                cargarCaja();
+            } catch (e) {
+                console.error('Corrección:', e);
+                SEMSAD.toast('Error de conexión al corregir el cierre.', 'error');
+            }
+        }
+        async function cargarHistorialCaja() {
+            const tbody = document.getElementById('cajaHistorial');
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/caja_sirve_para_cierre_diario.php?listar=1', { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') return;
+                tbody.innerHTML = res.cierres.length ? res.cierres.map(c => {
+                    const dif = Number(c.diferencia);
+                    return `<tr>
+                        <td class="fw-bold">${SEMSAD.esc(c.fecha)}</td>
+                        <td>${formatoBs(c.total_general)}</td>
+                        <td>${formatoBs(c.total_qr)}</td>
+                        <td>${formatoBs(c.total_efectivo)}</td>
+                        <td>${formatoBs(c.efectivo_fisico)}</td>
+                        <td class="${dif === 0 ? 'text-success' : 'text-danger'} fw-bold">${formatoBs(dif)}</td>
+                        <td class="small">${c.motivo_correccion ? SEMSAD.esc(c.motivo_correccion) : '—'}</td></tr>`;
+                }).join('') : '<tr><td colspan="7" class="text-center py-3 text-muted">Todavía no hay cierres.</td></tr>';
+            } catch (e) { console.error('Historial de caja:', e); }
+        }
+
+        // ===== Comprobantes: lista a la izquierda, vista previa a la derecha =====
+        let comprobTipo = 'pago';
+        let comprobUrlActual = null;
+        async function cargarComprobantes(tipo) {
+            comprobTipo = tipo;
+            document.getElementById('comprobBtnPago').className = 'btn btn-sm fw-bold ' + (tipo === 'pago' ? 'btn-primary' : 'btn-outline-primary');
+            document.getElementById('comprobBtnPrestamo').className = 'btn btn-sm fw-bold ' + (tipo === 'prestamo' ? 'btn-primary' : 'btn-outline-primary');
+            document.getElementById('comprobColDetalle').innerText = tipo === 'pago' ? 'Método' : 'Libro';
+            const tbody = document.getElementById('comprobTbody');
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Cargando...</td></tr>';
+            try {
+                const resp = await fetch(`${window.SEMSAD_API}/comprobantes_sirve_para_consultar.php?tipo=${tipo}&listar=1`, { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') { tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-danger">${SEMSAD.esc(res.mensaje || 'No se pudieron cargar.')}</td></tr>`; return; }
+                tbody.innerHTML = res.lista.length ? res.lista.map(c => `<tr>
+                    <td class="fw-bold">${SEMSAD.esc(c.codigo)}</td>
+                    <td>${SEMSAD.esc(c.usuario)}</td>
+                    <td>${SEMSAD.esc(tipo === 'pago' ? c.metodo : c.libro)}</td>
+                    <td>${SEMSAD.esc(fechaHoraES(c.fecha))}</td>
+                    <td>${tipo === 'pago' ? formatoBs(c.monto) : SEMSAD.esc(c.estado)}
+                        <div><button class="btn btn-sm btn-outline-primary fw-bold mt-1" onclick="verComprobantePreview('${tipo}', ${Number(c.id)}, this)"><i class="fa-solid fa-eye me-1"></i>Vista previa</button></div></td>
+                </tr>`).join('') : '<tr><td colspan="5" class="text-center py-4 text-muted">No hay comprobantes todavía.</td></tr>';
+            } catch (e) {
+                console.error('Comprobantes:', e);
+                tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-danger">Error de conexión.</td></tr>';
+            }
+        }
+        function verComprobantePreview(tipo, id, boton) {
+            document.querySelectorAll('#comprobTbody tr').forEach(tr => tr.classList.remove('table-primary'));
+            if (boton && boton.closest) boton.closest('tr')?.classList.add('table-primary');
+            comprobUrlActual = `comprobante.html?tipo=${encodeURIComponent(tipo)}&id=${encodeURIComponent(id)}`;
+            const frame = document.getElementById('comprobPreview');
+            document.getElementById('comprobVacio').classList.add('d-none');
+            frame.classList.remove('d-none');
+            frame.src = comprobUrlActual;
+            document.getElementById('comprobAbrir').disabled = false;
+            document.getElementById('comprobImprimir').disabled = false;
+        }
+        function abrirComprobanteNuevo() {
+            if (comprobUrlActual) window.open(comprobUrlActual, '_blank');
+        }
+        function imprimirComprobantePreview() {
+            try {
+                const frame = document.getElementById('comprobPreview');
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            } catch (e) {
+                SEMSAD.toast('No se pudo imprimir desde la vista previa. Usa "Abrir" y luego imprime.', 'warning');
+            }
+        }
+
+        // ===== Estadísticas ampliadas (Reportes): período mensual, anual o personalizado =====
+        const MESES_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        const MESES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        const COLORES_COBRO = { qr: '#0ea5e9', efectivo: '#16a34a', otros: '#94a3b8' };
+        let estGraficos = {};
+        let estIniciado = false;
+
+        function iniciarFiltrosEst() {
+            if (estIniciado) return;
+            estIniciado = true;
+            const hoy = new Date();
+            document.getElementById('estMes').innerHTML = MESES_ES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+            document.getElementById('estMes').value = hoy.getMonth() + 1;
+            let anios = '';
+            for (let y = hoy.getFullYear(); y >= 2024; y--) anios += `<option value="${y}">${y}</option>`;
+            document.getElementById('estAnio').innerHTML = anios;
+            document.getElementById('estAnio').value = hoy.getFullYear();
+        }
+        function cambiarPeriodoEst() {
+            const tipo = document.getElementById('estPeriodo').value;
+            document.getElementById('estBoxMes').classList.toggle('d-none', tipo !== 'mensual');
+            document.getElementById('estBoxAnio').classList.toggle('d-none', tipo === 'personalizado');
+            document.getElementById('estBoxRango').classList.toggle('d-none', tipo !== 'personalizado');
+            document.getElementById('estBoxRango2').classList.toggle('d-none', tipo !== 'personalizado');
+            cargarEstadisticas();
+        }
+        function fechaISO(y, m, d) {
+            return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        }
+        function rangoEstadistico() {
+            const tipo = document.getElementById('estPeriodo').value;
+            const anio = Number(document.getElementById('estAnio').value);
+            const mes = Number(document.getElementById('estMes').value);
+            if (tipo === 'mensual') {
+                const ultimo = new Date(anio, mes, 0).getDate();
+                const pa = mes === 1 ? anio - 1 : anio, pm = mes === 1 ? 12 : mes - 1;
+                return { desde: fechaISO(anio, mes, 1), hasta: fechaISO(anio, mes, ultimo), etiqueta: `${MESES_ES[mes - 1]} ${anio}`,
+                         antDesde: fechaISO(pa, pm, 1), antHasta: fechaISO(pa, pm, new Date(pa, pm, 0).getDate()) };
+            }
+            if (tipo === 'anual') {
+                return { desde: fechaISO(anio, 1, 1), hasta: fechaISO(anio, 12, 31), etiqueta: `${anio}`,
+                         antDesde: fechaISO(anio - 1, 1, 1), antHasta: fechaISO(anio - 1, 12, 31) };
+            }
+            const desdeInput = document.getElementById('estDesde');
+            const hastaInput = document.getElementById('estHasta');
+            if (!hastaInput.value) hastaInput.value = hoyLocalISO();
+            if (!desdeInput.value) {
+                const d = new Date(); d.setDate(d.getDate() - 29);
+                desdeInput.value = fechaISO(d.getFullYear(), d.getMonth() + 1, d.getDate());
+            }
+            return { desde: desdeInput.value, hasta: hastaInput.value, etiqueta: `${desdeInput.value} a ${hastaInput.value}` };
+        }
+        function pctHtml(actual, anterior) {
+            if (!anterior && !actual) return '<span class="text-muted"><i class="fa-solid fa-minus me-1"></i>Sin cambio</span>';
+            if (!anterior) return '<span class="text-nowrap text-success fw-bold"><i class="fa-solid fa-arrow-up me-1"></i>Nuevo</span>';
+            const v = ((actual - anterior) / anterior) * 100;
+            if (Math.abs(v) < 0.05) return '<span class="text-muted"><i class="fa-solid fa-minus me-1"></i>Sin cambio</span>';
+            const subio = v > 0;
+            return `<span class="text-nowrap ${subio ? 'text-success' : 'text-danger'} fw-bold"><i class="fa-solid ${subio ? 'fa-arrow-up' : 'fa-arrow-down'} me-1"></i>${Math.abs(v).toFixed(1).replace('.', ',')} %</span>`;
+        }
+        function tarjetaEst(icono, color, titulo, valor, comparacion, ancho) {
+            return `<div class="${ancho || 'col-6 col-lg'}">
+                <div class="border rounded-3 p-3 h-100 bg-white">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div class="small text-muted fw-bold">${titulo}</div>
+                        <span class="rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:36px;height:36px;background:${color}1a;color:${color}"><i class="fa-solid ${icono}"></i></span>
+                    </div>
+                    <div class="fs-4 fw-bold mt-1">${valor}</div>
+                    <div class="small">${comparacion || ''}</div>
+                </div></div>`;
+        }
+        async function cargarEstadisticas() {
+            iniciarFiltrosEst();
+            const rango = rangoEstadistico();
+            try {
+                let url = `${window.SEMSAD_API}/estadisticas_sirve_para_graficos.php?desde=${rango.desde}&hasta=${rango.hasta}`;
+                if (rango.antDesde) url += `&ant_desde=${rango.antDesde}&ant_hasta=${rango.antHasta}`;
+                const resp = await fetch(url, { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') { SEMSAD.toast(res.mensaje || 'No se pudieron calcular las estadísticas.', 'error'); return; }
+
+                const a = res.actual, b = res.anterior;
+                const tipoPeriodo = document.getElementById('estPeriodo').value;
+                const antDesde = res.periodo_anterior.desde, antHasta = res.periodo_anterior.hasta;
+                const etiquetaAnt = tipoPeriodo === 'mensual' ? `${MESES_ES[Number(antDesde.slice(5, 7)) - 1]} ${antDesde.slice(0, 4)}`
+                    : tipoPeriodo === 'anual' ? antDesde.slice(0, 4)
+                    : `${antDesde} a ${antHasta}`;
+                const vs = (valorAnt) => `<span class="text-muted">vs. ${SEMSAD.esc(etiquetaAnt)} (${valorAnt})</span>`;
+
+                document.getElementById('estCards').innerHTML =
+                    tarjetaEst('fa-book-open', '#2563eb', 'Préstamos', a.prestamos, pctHtml(a.prestamos, b.prestamos) + ' ' + vs(b.prestamos)) +
+                    tarjetaEst('fa-rotate-left', '#16a34a', 'Devoluciones', a.devoluciones, pctHtml(a.devoluciones, b.devoluciones) + ' ' + vs(b.devoluciones)) +
+                    tarjetaEst('fa-sack-dollar', '#d97706', 'Multas cobradas', formatoBs(a.multas_cobradas), pctHtml(a.multas_cobradas, b.multas_cobradas) + ' ' + vs(formatoBs(b.multas_cobradas))) +
+                    tarjetaEst('fa-users', '#7c3aed', 'Usuarios activos', a.usuarios_activos, pctHtml(a.usuarios_activos, b.usuarios_activos) + ' ' + vs(b.usuarios_activos)) +
+                    tarjetaEst('fa-triangle-exclamation', '#dc2626', 'Vencidos ahora', res.vencidos_ahora, '<span class="text-muted">Estado actual</span>', 'col-12 col-lg');
+
+                document.getElementById('estPeriodoTxt').innerText = `Período actual: ${res.desde} a ${res.hasta} · Período anterior: ${antDesde} a ${antHasta}. Multas pendientes hoy: ${res.multas_pendientes.cantidad} (${formatoBs(res.multas_pendientes.monto)}).`;
+                document.getElementById('estTopTitulo').innerText = `Libros más solicitados (${rango.etiqueta})`;
+
+                // Gráficos mensuales: últimos 6 meses terminando en el mes del período.
+                const etMeses = res.meses.map(m => `${MESES_CORTO[Number(m.mes.slice(5, 7)) - 1]} ${m.mes.slice(2, 4)}`);
+                const dibujar = (id, cfg) => {
+                    if (typeof Chart === 'undefined') return;
+                    if (estGraficos[id]) estGraficos[id].destroy();
+                    estGraficos[id] = new Chart(document.getElementById(id), cfg);
+                };
+                if (typeof Chart === 'undefined') SEMSAD.toast('No se cargó la librería de gráficos; las tablas sí se muestran.', 'warning');
+                dibujar('estChartDias', { type: 'bar', data: { labels: etMeses, datasets: [
+                    { label: 'Préstamos', data: res.meses.map(m => m.prestamos), backgroundColor: '#2563eb', borderRadius: 4 },
+                    { label: 'Devoluciones', data: res.meses.map(m => m.devoluciones), backgroundColor: '#93c5fd', borderRadius: 4 }] },
+                    options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+                dibujar('estChartMultas', { type: 'line', data: { labels: etMeses, datasets: [
+                    { label: 'Monto cobrado (Bs.)', data: res.meses.map(m => m.multas), borderColor: '#d97706', backgroundColor: 'rgba(217,119,6,.12)', fill: true, tension: .3 }] },
+                    options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } } });
+
+                // Distribución de cobros: QR, efectivo y otros, con porcentajes reales.
+                const r = res.recaudacion;
+                const total = r.qr + r.efectivo + r.otros;
+                const pctDe = (v) => total ? ((v / total) * 100).toFixed(1).replace('.', ',') + ' %' : '0 %';
+                document.getElementById('estDonaTotal').innerText = formatoBs(total);
+                document.getElementById('estRecaudacionLeyenda').innerHTML = [
+                    ['QR', r.qr, COLORES_COBRO.qr], ['Efectivo', r.efectivo, COLORES_COBRO.efectivo], ['Otros', r.otros, COLORES_COBRO.otros]
+                ].map(([nombre, valor, color]) => `<div class="d-flex justify-content-between"><span><span class="d-inline-block rounded-circle me-2" style="width:10px;height:10px;background:${color}"></span>${nombre}</span><span class="fw-bold">${formatoBs(valor)} <span class="text-muted">(${pctDe(valor)})</span></span></div>`).join('') +
+                    `<div class="small text-muted mt-1">${r.cobros} cobro(s) en el período</div>`;
+                dibujar('estChartRecaudacion', { type: 'doughnut', data: { labels: ['QR', 'Efectivo', 'Otros'], datasets: [
+                    { data: [r.qr, r.efectivo, r.otros], backgroundColor: [COLORES_COBRO.qr, COLORES_COBRO.efectivo, COLORES_COBRO.otros], borderWidth: 0 }] },
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false } } } });
+
+                // Libros más solicitados del período.
+                document.getElementById('estTop').innerHTML = res.mas_solicitados.length
+                    ? res.mas_solicitados.map((x, i) => `<tr><td>${i + 1}</td><td>${SEMSAD.esc(x.titulo)}</td><td class="text-end fw-bold">${x.veces}</td></tr>`).join('')
+                    : '<tr><td colspan="3" class="text-center text-muted py-3">Sin préstamos en el período.</td></tr>';
+
+                // Comparación con el período anterior.
+                const filaCmp = (nombre, actual, anterior, formato) => `<tr>
+                    <td>${nombre}</td><td class="fw-bold">${formato(actual)}</td><td>${formato(anterior)}</td><td>${pctHtml(actual, anterior)}</td></tr>`;
+                const tal = (v) => v;
+                document.getElementById('estComparacion').innerHTML =
+                    filaCmp('Préstamos', a.prestamos, b.prestamos, tal) +
+                    filaCmp('Devoluciones', a.devoluciones, b.devoluciones, tal) +
+                    filaCmp('Multas cobradas', a.multas_cobradas, b.multas_cobradas, formatoBs) +
+                    filaCmp('Usuarios activos', a.usuarios_activos, b.usuarios_activos, tal);
+            } catch (e) {
+                console.error('Estadísticas:', e);
+                SEMSAD.toast('Error de conexión al calcular las estadísticas.', 'error');
+            }
+        }
+
+        // ===== Cobro de multas: ventana con pago por QR (caseta) o en efectivo =====
+        let cobroActual = null;
+
+        function formatoBs(n) {
+            return 'Bs. ' + Number(n || 0).toFixed(2).replace('.', ',');
+        }
+
+        // Abre la ventana con los datos de la multa seleccionada. Por defecto se marca QR.
+        function abrirCobroMulta(idMulta) {
+            const m = (window.multasActuales || []).find(x => Number(x.id_multa) === Number(idMulta));
+            if (!m) {
+                SEMSAD.toast('No encontré esa multa. Pulsa "Actualizar Multas" e inténtalo otra vez.', 'error');
+                return;
+            }
+            cobroActual = { id: Number(m.id_multa), idUsuario: Number(m.id_usuario), monto: parseFloat(m.monto) || 0, metodo: null };
+            document.getElementById('cobroNombre').innerText = `${m.nombres || ''} ${m.apellidos || ''}`.trim();
+            document.getElementById('cobroCorreo').innerText = m.correo || '';
+            document.getElementById('cobroMonto').innerText = formatoBs(cobroActual.monto);
+            document.getElementById('cobroRecibido').value = '';
+            elegirMetodoCobro('QR');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCobroMulta')).show();
+        }
+
+        // Cambia entre QR y efectivo dentro de la misma ventana.
+        function elegirMetodoCobro(metodo) {
+            if (!cobroActual) return;
+            cobroActual.metodo = metodo;
+            const esQR = metodo === 'QR';
+            document.getElementById('cobroBtnQR').classList.toggle('activo', esQR);
+            document.getElementById('cobroBtnEfectivo').classList.toggle('activo', !esQR);
+            document.getElementById('cobroBtnQR').setAttribute('aria-checked', esQR);
+            document.getElementById('cobroBtnEfectivo').setAttribute('aria-checked', !esQR);
+            document.getElementById('cobroPanelQR').classList.toggle('d-none', !esQR);
+            document.getElementById('cobroPanelEfectivo').classList.toggle('d-none', esQR);
+            actualizarCambioCobro();
+        }
+
+        // En efectivo: calcula el cambio y bloquea el botón si el dinero no alcanza.
+        function actualizarCambioCobro() {
+            if (!cobroActual) return;
+            const btn = document.getElementById('cobroBtnConfirmar');
+            if (cobroActual.metodo !== 'Efectivo') {
+                btn.disabled = false;
+                return;
+            }
+            const texto = document.getElementById('cobroRecibido').value.replace(',', '.');
+            const recibido = parseFloat(texto);
+            const hayValor = texto.trim() !== '';
+            const alcanza = !isNaN(recibido) && recibido + 0.0001 >= cobroActual.monto;
+            const cambio = alcanza ? Math.round((recibido - cobroActual.monto) * 100) / 100 : 0;
+            document.getElementById('cobroCambio').innerText = formatoBs(cambio);
+            document.getElementById('cobroAviso').classList.toggle('d-none', !hayValor || alcanza);
+            btn.disabled = !alcanza;
+        }
+
+        // Envía el cobro al servidor. El servidor vuelve a validar el monto y el dinero recibido.
+        async function confirmarCobroMulta() {
+            if (!cobroActual || !cobroActual.metodo) return;
+            const btn = document.getElementById('cobroBtnConfirmar');
+            const cuerpo = { id_multa: cobroActual.id, id_usuario: cobroActual.idUsuario, metodo: cobroActual.metodo };
+            if (cobroActual.metodo === 'Efectivo') {
+                cuerpo.monto_recibido = document.getElementById('cobroRecibido').value.replace(',', '.');
+            }
+            btn.disabled = true;
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/registrar_pago_multa_sirve_para_cobrar_multa.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify(cuerpo)
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCobroMulta')).hide();
+                    let aviso = res.mensaje || 'Pago registrado correctamente.';
+                    if (res.metodo === 'Efectivo') aviso += ` Cambio: ${formatoBs(res.cambio)}.`;
+                    SEMSAD.toast(aviso, 'success');
+                    cargarMultas();
+                    if (typeof cargarUsuariosRegistrados === 'function') cargarUsuariosRegistrados();
+                } else {
+                    SEMSAD.toast(res.mensaje || 'No se pudo registrar el pago.', 'error');
+                    actualizarCambioCobro();
+                    btn.disabled = cobroActual.metodo === 'Efectivo' ? btn.disabled : false;
+                }
+            } catch (e) {
+                console.error('Error al registrar pago de multa:', e);
+                SEMSAD.toast('Error de conexión al registrar el pago.', 'error');
+                btn.disabled = false;
+            }
+        }
+        /* ====================================================================== */
+
+        /* ==================== BITÁCORA ==================== */
+        // Estado de la bitácora: lista de eventos, vista (todo o solo auditorías claves) y el temporizador de la búsqueda.
+        let bitacoraEventos = [];
+        let bitacoraVista = 'todo';
+        let bitacoraTimer = null;
+
+        // Lee los filtros de la pantalla y pide los eventos a la API. Escribe las tarjetas y los filtros.
+        async function cargarBitacora() {
+            const tbody = document.getElementById('tablaBitacoraBody');
+            if (!tbody.children.length) tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">Cargando bitácora...</td></tr>';
+            const params = new URLSearchParams();
+            const buscar = document.getElementById('bitBuscar').value.trim();
+            if (buscar) params.set('buscar', buscar);
+            const accion = document.getElementById('bitAccion').value;
+            const modulo = document.getElementById('bitModulo').value;
+            if (accion) params.set('accion', accion);
+            if (modulo) params.set('modulo', modulo);
+            if (bitacoraVista === 'claves') params.set('solo_claves', '1');
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/obtener_bitacora_sirve_para_ver_todo.php?' + params.toString(), { credentials: 'include', cache: 'no-store' });
+                const texto = await resp.text();
+                let res;
+                try { res = JSON.parse(texto); }
+                catch (e) {
+                    // El servidor respondió algo que no es JSON (suele ser un error de PHP o de la base de datos)
+                    console.error('Bitácora: respuesta no JSON', resp.status, texto.slice(0, 500));
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger">Error ${resp.status} del servidor (respuesta no válida). Detalle en la consola del navegador.</td></tr>`;
+                    return;
+                }
+                if (res.status !== 'success') {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger">${SEMSAD.esc(res.mensaje || 'No se pudo cargar la bitácora.')}</td></tr>`;
+                    return;
+                }
+                bitacoraEventos = res.eventos || [];
+                // Tarjetas: siempre sobre el total del sistema
+                document.getElementById('bitTotal').innerText = res.resumen.total;
+                document.getElementById('bitInicios').innerText = res.resumen.inicios;
+                document.getElementById('bitCambios').innerText = res.resumen.cambios;
+                document.getElementById('bitSeguridad').innerText = res.resumen.seguridad;
+                // Opciones de los filtros (se conserva lo elegido)
+                rellenarOpciones('bitAccion', res.acciones, accion, 'Todas las acciones');
+                rellenarOpciones('bitModulo', res.modulos, modulo, 'Todos los módulos');
+                const usuarios = [...new Map(bitacoraEventos.filter(e => e.correo).map(e => [e.correo, e.nombre || e.correo])).entries()];
+                const seleccion = document.getElementById('bitUsuario').value;
+                document.getElementById('bitUsuario').innerHTML = '<option value="">Todos los usuarios</option>' +
+                    usuarios.map(([c, n]) => `<option value="${SEMSAD.esc(c)}">${SEMSAD.esc(n)} · ${SEMSAD.esc(c)}</option>`).join('');
+                document.getElementById('bitUsuario').value = seleccion;
+                renderBitacora();
+            } catch (e) {
+                console.error('Bitácora:', e);
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-danger">Error al cargar la bitácora: ${SEMSAD.esc(e && e.message ? e.message : 'sin detalle')}</td></tr>`;
+            }
+        }
+
+        // Pone las opciones de un <select> de filtro, manteniendo la que estaba elegida.
+        function rellenarOpciones(idSelect, valores, actual, textoTodos) {
+            const sel = document.getElementById(idSelect);
+            sel.innerHTML = `<option value="">${textoTodos}</option>` + (valores || []).map(v => `<option value="${SEMSAD.esc(v)}">${SEMSAD.esc(v)}</option>`).join('');
+            sel.value = actual || '';
+        }
+
+        // Badge de color según la acción (el color ayuda a distinguir un inicio de sesión de un cambio o un bloqueo).
+        function badgeAccionBitacora(accion, clave) {
+            const a = String(accion || '');
+            let cls = 'bg-secondary-subtle text-secondary-emphasis';
+            let icono = 'fa-circle';
+            if (clave) { cls = 'bg-danger-subtle text-danger-emphasis'; icono = 'fa-shield-halved'; }
+            else if (/Inicio de sesión/i.test(a)) { cls = 'bg-success-subtle text-success-emphasis'; icono = 'fa-right-to-bracket'; }
+            else if (/Cierre/i.test(a)) { cls = 'bg-secondary-subtle text-secondary-emphasis'; icono = 'fa-right-from-bracket'; }
+            else if (/Solicitud|Confirmación|Devoluci|Préstamo/i.test(a)) { cls = 'bg-primary-subtle text-primary-emphasis'; icono = 'fa-book'; }
+            else if (/Cobro|Pago|multa/i.test(a)) { cls = 'bg-warning-subtle text-warning-emphasis'; icono = 'fa-coins'; }
+            else if (/Nuevo|Editar|Eliminar|Cambio|estado/i.test(a)) { cls = 'bg-info-subtle text-info-emphasis'; icono = 'fa-pen-to-square'; }
+            return `<span class="badge rounded-pill ${cls} px-3 py-2"><i class="fa-solid ${icono} me-1"></i>${SEMSAD.esc(a)}</span>`;
+        }
+
+        // Dibuja la tabla con los eventos cargados, aplicando el filtro de usuario y la vista elegida.
+        function renderBitacora() {
+            const tbody = document.getElementById('tablaBitacoraBody');
+            const usuario = document.getElementById('bitUsuario').value;
+            const lista = bitacoraEventos.filter(e => !usuario || e.correo === usuario);
+            document.getElementById('bitContador').innerText = `Mostrando ${lista.length} de ${bitacoraEventos.length} eventos (máximo 300 por consulta)`;
+            if (!lista.length) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hay eventos con esos filtros.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = lista.map(e => {
+                const fecha = e.fecha_hora ? new Date(String(e.fecha_hora).replace(' ', 'T')) : null;
+                const fechaTxt = fecha && !isNaN(fecha) ? fecha.toLocaleString('es-BO', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : (e.fecha_hora || '');
+                const quien = e.nombre ? `<div class="fw-bold">${SEMSAD.esc(e.nombre)}</div><small class="text-muted">${SEMSAD.esc(e.correo || '')}</small>` : `<span class="text-muted">${SEMSAD.esc(e.correo || 'Sin usuario')}</span>`;
+                const clave = Number(e.clave) === 1 ? ' <span class="badge bg-danger ms-1" title="Auditoría clave">clave</span>' : '';
+                return `
+                    <tr>
+                        <td data-label="Fecha y hora" class="small text-nowrap"><i class="fa-regular fa-calendar me-1 text-muted"></i>${SEMSAD.esc(fechaTxt)}</td>
+                        <td data-label="Usuario">${quien}</td>
+                        <td data-label="Acción">${badgeAccionBitacora(e.accion, Number(e.clave) === 1)}${clave}</td>
+                        <td data-label="Módulo"><span class="badge bg-light text-dark border">${SEMSAD.esc(e.modulo || '')}</span></td>
+                        <td data-label="Descripción" class="small">${SEMSAD.esc(e.descripcion || '')}</td>
+                        <td data-label="Origen / IP" class="small"><i class="fa-solid fa-globe text-muted me-1"></i>${SEMSAD.esc(e.ip || 'Desconocida')}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        // Cambia entre «Todo» y «Auditorías claves» y vuelve a consultar.
+        function cambiarVistaBitacora(vista) {
+            bitacoraVista = vista;
+            document.getElementById('bitBtnTodo').className = 'btn ' + (vista === 'todo' ? 'btn-primary' : 'btn-outline-primary') + ' fw-semibold';
+            document.getElementById('bitBtnClaves').className = 'btn ' + (vista === 'claves' ? 'btn-danger' : 'btn-outline-danger') + ' fw-semibold';
+            cargarBitacora();
+        }
+
+        // Espera a que el usuario deje de escribir antes de buscar (evita una consulta por cada tecla).
+        function programarBitacora() {
+            clearTimeout(bitacoraTimer);
+            bitacoraTimer = setTimeout(cargarBitacora, 350);
+        }
+
+        // Quita todos los filtros y vuelve a la vista completa.
+        function limpiarFiltrosBitacora() {
+            document.getElementById('bitBuscar').value = '';
+            document.getElementById('bitAccion').value = '';
+            document.getElementById('bitModulo').value = '';
+            document.getElementById('bitUsuario').value = '';
+            cambiarVistaBitacora('todo');
+        }
+
+        // Descarga los eventos que se ven en pantalla como CSV (con BOM y separador ';' para Excel).
+        function exportarBitacoraCSV() {
+            if (!bitacoraEventos.length) { SEMSAD.toast('No hay eventos para exportar.', 'warning'); return; }
+            const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            const filas = [['Fecha y hora', 'Usuario', 'Correo', 'Acción', 'Módulo', 'Descripción', 'IP', 'Auditoría clave']]
+                .concat(bitacoraEventos.map(e => [e.fecha_hora, e.nombre, e.correo, e.accion, e.modulo, e.descripcion, e.ip, Number(e.clave) === 1 ? 'Sí' : 'No']));
+            const csv = '﻿' + filas.map(f => f.map(esc).join(';')).join('\r\n');
+            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            const a = document.createElement('a');
+            a.href = url; a.download = 'bitacora_' + new Date().toISOString().slice(0, 10) + '.csv';
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        // Pide el padrón de usuarios y dibuja una fila por cuenta, con botones de editar y de activar o desactivar.
+        async function cargarUsuariosRegistrados() {
+            const tbody = document.getElementById('tablaUsuariosBody');
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4">Cargando usuarios...</td></tr>';
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/obtener_usuarios_sirve_para_padron_de_usuarios.php', { credentials: 'include' });
+                const res = await resp.json();
+                if (res.status === 'success' && res.data.length > 0) {
+                    tbody.innerHTML = '';
+                    res.data.forEach(u => {
+                        // Estado de la cuenta. Si no viene, se considera Activo.
+                        const estadoStr = u.estado || 'Activo';
+                        const badge = (estadoStr === 'Activo') 
+                            ? '<span class="badge bg-success">Activo</span>' 
+                            : '<span class="badge bg-danger">Inactivo</span>';
+
+                        // Nombre del rol según su número: 1 Admin, 2 Bibliotecario; cualquier otro es Estudiante.
+                        const rolStr = u.id_rol == 1 ? 'Admin' : (u.id_rol == 2 ? 'Bibliotecario' : 'Estudiante');
+
+                        // Agrega la fila. Editar abre el formulario con los datos; el otro botón cambia el estado del usuario.
+                        tbody.innerHTML += `
+                            <tr>
+                                <td class="fw-bold text-dark">${SEMSAD.esc(u.nombres)} ${SEMSAD.esc(u.apellidos || '')}</td>
+                                <td class="text-primary">${SEMSAD.esc(u.correo)}</td>
+                                <td>${SEMSAD.esc(u.telefono || 'Sin teléfono')}</td>
+                                <td><span class="badge bg-dark">${rolStr}</span></td>
+                                <td>${badge}</td>
+                                <td class="text-center no-print">
+                                    <button class="btn btn-warning btn-sm me-1 fw-bold" onclick="editarUsuario(${Number(u.id_usuario)}, ${SEMSAD.jsArg(u.nombres)}, ${SEMSAD.jsArg(u.apellidos || '')}, ${SEMSAD.jsArg(u.correo)}, ${SEMSAD.jsArg(u.telefono || '')}, ${SEMSAD.jsArg(u.codigo_empleado || '')}, ${Number(u.id_rol)})"><i class="fa-solid fa-pen"></i></button>
+                                    <button class="btn btn-${estadoStr === 'Activo' ? 'danger' : 'success'} btn-sm fw-bold" onclick="cambiarEstadoUsuario(${Number(u.id_usuario)}, '${estadoStr === 'Activo' ? 'Inactivo' : 'Activo'}')">${estadoStr === 'Activo' ? 'Desactivar' : 'Activar'}</button>
+                                </td>
+                            </tr>`;
+                    });
+                } else { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No existen usuarios.</td></tr>'; }
+            } catch (e) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-danger">Error usuarios.</td></tr>'; }
+        }
+
+        // Abre el formulario de usuario vacío (modo nuevo).
+        function abrirModalUsuario() {
+            document.getElementById('modalUsuarioTitulo').innerText = 'Registrar Nuevo Usuario';
+            document.getElementById('usr_id').value = 0;
+            document.getElementById('formUsuario').reset();
+            reiniciarPasoCodigoUsuario();
+            modalUsuarioBS.show();
+        }
+
+        // Deja el formulario en su paso inicial: oculta el código, borra el campo y oculta la contraseña.
+        function reiniciarPasoCodigoUsuario() {
+            document.getElementById('usr_bloqueOtp').classList.add('d-none');
+            document.getElementById('usr_otp').value = '';
+            document.getElementById('usr_btnGuardar').innerText = 'Enviar código y continuar';
+            document.getElementById('usr_password').type = 'password';
+            document.getElementById('usr_verClaveIcono').className = 'fa-solid fa-eye';
+        }
+
+        // Muestra u oculta la contraseña cambiando el tipo del campo (password o text) y el icono del ojo.
+        function alternarClaveUsuario() {
+            const campo = document.getElementById('usr_password');
+            const ver = campo.type === 'password';
+            campo.type = ver ? 'text' : 'password';
+            document.getElementById('usr_verClaveIcono').className = ver ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        }
+
+        // Abre el formulario con los datos del usuario. Al editar no se pide código de verificación.
+        function editarUsuario(id, nombres, apellidos, correo, telefono, codigo, idRol) {
+            document.getElementById('modalUsuarioTitulo').innerText = 'Editar Usuario';
+            document.getElementById('usr_id').value = id;
+            document.getElementById('usr_nombres').value = nombres;
+            document.getElementById('usr_apellidos').value = apellidos;
+            document.getElementById('usr_correo').value = correo;
+            document.getElementById('usr_telefono').value = telefono;
+            document.getElementById('usr_codigo').value = codigo;
+            document.getElementById('usr_rol').value = idRol;
+            reiniciarPasoCodigoUsuario();
+            document.getElementById('usr_btnGuardar').innerText = 'Guardar Usuario';
+            modalUsuarioBS.show();
+        }
+
+        // Guarda un usuario. Si es nuevo, el proceso tiene dos pasos: enviar el código al correo y luego guardar.
+        async function guardarUsuarioSubmit(e) {
+            e.preventDefault();
+            // Es nuevo si el id oculto sigue en 0.
+            const esNuevo = parseInt(document.getElementById('usr_id').value) === 0;
+            const bloqueOtp = document.getElementById('usr_bloqueOtp');
+
+            // Usuario nuevo, paso 1: enviar el código al correo del usuario (mismas reglas que el registro público)
+            // Paso 1 (usuario nuevo): pide a la API que envíe el código al correo. Todavía no guarda el usuario.
+            if (esNuevo && bloqueOtp.classList.contains('d-none')) {
+                try {
+                    // Llamada POST: envía correo, código de empleado y teléfono para generar el código de verificación.
+                    const r = await fetch(window.SEMSAD_API + '/enviar_codigo_sirve_para_registro_de_usuario.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({
+                            correo: document.getElementById('usr_correo').value,
+                            codigo_empleado: document.getElementById('usr_codigo').value,
+                            telefono: document.getElementById('usr_telefono').value
+                        })
+                    });
+                    const res = await r.json();
+                    // Si el servidor no pudo enviar el código, muestra su mensaje y se detiene.
+                    if (res.status !== 'success') { alert(res.mensaje); return; }
+                    // Muestra el campo del código y cambia el texto del botón a Verificar y guardar.
+                    bloqueOtp.classList.remove('d-none');
+                    document.getElementById('usr_btnGuardar').innerText = 'Verificar y guardar usuario';
+                    document.getElementById('usr_otp').focus();
+                    SEMSAD.toast(res.mensaje, 'info');
+                } catch (ex) { alert('No se pudo enviar el código.'); }
+                return;
+            }
+
+            // Paso 2 (o edición): arma todos los datos del formulario, incluido el código escrito (vacío al editar).
+            const data = {
+                codigo_otp: document.getElementById('usr_otp').value.trim(),
+                id_usuario: parseInt(document.getElementById('usr_id').value) || 0,
+                nombres: document.getElementById('usr_nombres').value,
+                apellidos: document.getElementById('usr_apellidos').value,
+                correo: document.getElementById('usr_correo').value,
+                password: document.getElementById('usr_password').value,
+                telefono: document.getElementById('usr_telefono').value,
+                codigo_empleado: document.getElementById('usr_codigo').value,
+                id_rol: parseInt(document.getElementById('usr_rol').value) || 3
+            };
+
+            try {
+                // Llamada POST a la API que crea o edita la cuenta.
+                const resp = await fetch(window.SEMSAD_API + '/guardar_usuario_sirve_para_crear_o_editar_cuenta.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify(data)
+                });
+                const res = await resp.json();
+                // Éxito: aviso, cierra el modal y recarga el padrón.
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    modalUsuarioBS.hide();
+                    cargarUsuariosRegistrados();
+                } else { alert(res.mensaje); }
+            } catch (ex) { alert("Error al guardar usuario."); }
+        }
+
+        // Activa o desactiva una cuenta, después de confirmar.
+        async function cambiarEstadoUsuario(id, nuevoEstado) {
+            if (!confirm(`¿Cambiar estado del usuario a ${nuevoEstado}?`)) return;
+            try {
+                // Llamada POST a la API con el id del usuario y el nuevo estado.
+                const resp = await fetch(window.SEMSAD_API + '/cambiar_estado_usuario_sirve_para_suspender_o_reactivar.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_usuario: id, estado: nuevoEstado })
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    SEMSAD.toast(res.mensaje, 'success');
+                    cargarUsuariosRegistrados();
+                } else { alert(res.mensaje); }
+            } catch (ex) { alert("Error al cambiar estado."); }
+        }
+    </script>
+    <!-- Tercer bloque de scripts: formulario de ventanilla, reportes y ejemplares. -->
+    <script>
+        /* ── Ventanilla: registrar préstamo (RF08) ───────────────────────────── */
+        // Llena las listas del formulario de ventanilla con usuarios activos y libros; conserva lo que el personal ya había elegido.
+        async function cargarFormularioVentanilla() {
+            const selU = document.getElementById('vUsuario'), selL = document.getElementById('vLibro');
+            const uPrev = selU.value, lPrev = selL.value;
+            try {
+                // Pide en paralelo la lista de usuarios y la de libros.
+                const [ru, rl] = await Promise.all([
+                    fetch(window.SEMSAD_API + '/obtener_usuarios_sirve_para_padron_de_usuarios.php', { credentials: 'include' }).then(r => r.json()),
+                    fetch(window.SEMSAD_API + '/obtener_libros_sirve_para_mostrar_catalogo.php', { credentials: 'include' }).then(r => r.json())
+                ]);
+                // Solo usuarios activos que no sean personal (Administrador o Bibliotecario).
+                const usuarios = (ru.data || []).filter(u => (u.estado || 'Activo') === 'Activo' && u.rol !== 'Administrador' && u.rol !== 'Bibliotecario');
+                // Opciones de usuario: nombre completo y código de empleado o correo.
+                selU.innerHTML = '<option value="">-- Seleccionar usuario --</option>' + usuarios.map(u =>
+                    `<option value="${parseInt(u.id_usuario || u.id)}">${SEMSAD.esc((u.nombres || '') + ' ' + (u.apellidos || ''))} · ${SEMSAD.esc(u.codigo_empleado || u.correo || '')}</option>`).join('');
+                // Opciones de libro: título y copias disponibles. Los que tienen 0 quedan deshabilitados.
+                selL.innerHTML = '<option value="">-- Seleccionar libro --</option>' + (rl.libros || []).map(l =>
+                    `<option value="${parseInt(l.id_material)}" ${parseInt(l.disponible) < 1 ? 'disabled' : ''}>${SEMSAD.esc(l.titulo)} (${parseInt(l.disponible)} disp.)</option>`).join('');
+                // Vuelve a seleccionar lo que estaba elegido antes de recargar las listas.
+                selU.value = uPrev; selL.value = lPrev;
+            } catch (e) { console.error('Formulario ventanilla:', e); }
+        }
+
+        // Al enviar el formulario de ventanilla: registra el préstamo en la API.
+        document.getElementById('formPrestamoVentanilla').addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            try {
+                // Llamada POST: envía el usuario, el libro y el tipo (Domicilio o Sala).
+                const resp = await fetch(window.SEMSAD_API + '/registrar_prestamo_ventanilla_sirve_para_prestamo_en_mostrador.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        id_usuario: parseInt(document.getElementById('vUsuario').value),
+                        id_material: parseInt(document.getElementById('vLibro').value),
+                        tipo: document.getElementById('vTipo').value
+                    })
+                });
+                const res = await resp.json();
+                // Aviso verde si se registró el préstamo, rojo si no.
+                SEMSAD.toast(res.mensaje || 'No se pudo registrar el préstamo.', res.status === 'success' ? 'success' : 'error');
+                // Si se registró: limpia el libro elegido y actualiza listas, ventanilla e indicadores.
+                if (res.status === 'success') {
+                    document.getElementById('vLibro').value = '';
+                    cargarFormularioVentanilla(); cargarVentanilla(true); cargarDashboard();
+                }
+            } catch (e) { SEMSAD.toast('Error de conexión con el servidor.', 'error'); }
+        });
+
+        /* ── Reportes e indicadores (RF16 a RF19) ───────────────────────────── */
+        // Guarda el último reporte; el botón Exportar Excel lo usa.
+        let ultimoReporte = null;
+
+        // Ayuda: si la lista está vacía muestra un mensaje; si no, convierte cada elemento en una fila con la función fn.
+        function filasSimples(arr, vacio, fn) {
+            return arr.length ? arr.map(fn).join('') : `<tr><td class="text-muted text-center py-3">${vacio}</td></tr>`;
+        }
+
+        // Pide el reporte a la API y llena las tarjetas de resumen y todas las tablas.
+        async function cargarReportes() {
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/obtener_reportes_sirve_para_reportes_e_indicadores.php', { credentials: 'include' });
+                const r = await resp.json();
+                if (r.status !== 'success') { SEMSAD.toast(r.mensaje || 'No se pudieron generar los reportes.', 'error'); return; }
+                // Guarda el reporte y muestra la fecha en que se generó.
+                ultimoReporte = r;
+                document.getElementById('repGenerado').innerText = 'Generado: ' + r.generado;
+
+                // Función auxiliar: crea una tarjeta con título, valor y color del borde.
+                const t = (titulo, valor, color) => `<div class="col-6 col-lg-3"><div class="card stat-card shadow-sm border-start border-4 border-${color}"><div class="card-body">
+                    <small class="text-muted fw-bold">${titulo}</small><div class="fs-3 fw-bold">${SEMSAD.esc(valor)}</div></div></div></div>`;
+                // Valores del resumen que vienen de la API.
+                const x = r.resumen;
+                document.getElementById('repResumen').innerHTML =
+                    t('Préstamos hoy', x.prestamos_hoy, 'primary') + t('Devoluciones hoy', x.devoluciones_hoy, 'success') +
+                    t('Préstamos activos', x.prestamos_activos, 'warning') + t('Multas pendientes', x.multas_pendientes + ' (' + Number(x.multas_monto_pend).toFixed(2) + ' Bs)', 'danger') +
+                    t('Multas cobradas', Number(x.multas_cobradas).toFixed(2) + ' Bs', 'success') + t('Usuarios bloqueados', x.usuarios_bloqueados, 'secondary');
+
+                // Tabla de libros más solicitados: título, autores y veces que se prestaron.
+                document.getElementById('repMasSolicitados').innerHTML = filasSimples(r.mas_solicitados, 'Aún no hay préstamos registrados.', l =>
+                    `<tr><td>${SEMSAD.esc(l.titulo)}<br><small class="text-muted">${SEMSAD.esc(l.autores || '')}</small></td><td class="text-end fw-bold">${parseInt(l.veces)} veces</td></tr>`);
+                // Stock crítico: rojo si queda 0 copias; amarillo si queda 1.
+                document.getElementById('repStock').innerHTML = filasSimples(r.stock_critico, 'Todos los libros tienen buen stock.', l =>
+                    `<tr><td>${SEMSAD.esc(l.titulo)}</td><td class="text-end"><span class="badge bg-${parseInt(l.disponibles || 0) === 0 ? 'danger' : 'warning text-dark'}">${parseInt(l.disponibles || 0)} / ${parseInt(l.total)}</span></td></tr>`);
+                // Usuarios morosos: nombre, libro, fecha límite, días de demora y multa.
+                document.getElementById('repMorosos').innerHTML = r.morosos.length ? r.morosos.map(m =>
+                    `<tr><td>${SEMSAD.esc(m.usuario)}<br><small class="text-muted">${SEMSAD.esc(m.correo)}</small></td><td>${SEMSAD.esc(m.libro)}</td><td>${SEMSAD.esc(m.limite)}</td><td>${parseInt(m.dias)}</td><td class="fw-bold text-danger">${Number(m.monto).toFixed(2)}</td></tr>`).join('')
+                    : '<tr><td colspan="5" class="text-center text-muted py-3">No hay usuarios morosos.</td></tr>';
+                // Inventario por estado: cada par de nombre y cantidad se convierte en una fila.
+                document.getElementById('repInventario').innerHTML = Object.entries(r.inventario).map(([k, v]) =>
+                    `<tr><td>${SEMSAD.esc(k)}</td><td class="text-end fw-bold">${parseInt(v)}</td></tr>`).join('');
+                // Lista de espera: usuario y número de turno.
+                document.getElementById('repReservas').innerHTML = filasSimples(r.reservas, 'No hay usuarios en lista de espera.', e =>
+                    `<tr><td>${SEMSAD.esc(e.titulo || 'Libro')}<br><small class="text-muted">${SEMSAD.esc(((e.nombres || '') + ' ' + (e.apellidos || '')).trim() || e.correo || '')}</small></td><td class="text-end">Turno ${parseInt(e.turno)}</td></tr>`);
+            // Si falla la conexión, muestra un aviso de error.
+            } catch (e) { SEMSAD.toast('Error de conexión al generar reportes.', 'error'); }
+        }
+
+        // Genera un CSV con el último reporte. Usa punto y coma para que Excel en español separe bien las columnas.
+        // Arma las filas del reporte (sin formato). Lo usan Excel y CSV.
+        function filasDelReporte() {
+            const r = ultimoReporte, filas = [];
+            const add = (...c) => filas.push(c);
+            add('REPORTE BIBLIOTECA SEMSAD', r.generado); add();
+            add('RESUMEN'); Object.entries(r.resumen).forEach(([k, v]) => add(k, v)); add();
+            add('LIBROS MAS SOLICITADOS', 'Veces'); r.mas_solicitados.forEach(l => add(l.titulo, l.veces)); add();
+            add('USUARIOS MOROSOS', 'Libro', 'Fecha limite', 'Dias', 'Multa Bs'); r.morosos.forEach(m => add(m.usuario, m.libro, m.limite, m.dias, m.monto)); add();
+            add('STOCK CRITICO', 'Disponibles', 'Total'); r.stock_critico.forEach(l => add(l.titulo, l.disponibles || 0, l.total)); add();
+            add('INVENTARIO POR ESTADO', 'Cantidad'); Object.entries(r.inventario).forEach(([k, v]) => add(k, v));
+            return filas;
+        }
+
+        // Convierte las filas en texto CSV. Celdas que empiezan por = + - @ se neutralizan (no se ejecutan como fórmulas).
+        function textoCSV(filas, separador) {
+            const celda = v => {
+                let t = String(v ?? '');
+                if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+                return '"' + t.replace(/"/g, '""') + '"';
+            };
+            return filas.map(f => f.map(celda).join(separador)).join('\r\n');
+        }
+
+        function descargarArchivo(contenido, nombre) {
+            const blob = new Blob(['\ufeff' + contenido], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = nombre;
+            document.body.appendChild(a); a.click(); a.remove();
+            URL.revokeObjectURL(a.href);
+        }
+
+        // Excel: CSV con punto y coma y la marca sep=; para que Excel separe las columnas solo.
+        function exportarReporteExcel() {
+            if (!ultimoReporte) { SEMSAD.toast('Primero genera el reporte.', 'warning'); return; }
+            const hoy = new Date().toISOString().slice(0, 10);
+            descargarArchivo('sep=;\r\n' + textoCSV(filasDelReporte(), ';'), 'reporte_biblioteca_semsad_' + hoy + '.csv');
+        }
+
+        // CSV estándar: columnas separadas por comas, sin línea sep=.
+        function exportarReporteCSV() {
+            if (!ultimoReporte) { SEMSAD.toast('Primero genera el reporte.', 'warning'); return; }
+            const hoy = new Date().toISOString().slice(0, 10);
+            descargarArchivo(textoCSV(filasDelReporte(), ','), 'reporte_biblioteca_semsad_' + hoy + '.csv');
+        }
+
+    </script>
+
+    <!-- Gestión de ejemplares: mantenimiento, baja y reactivación -->
+    <div class="modal fade" id="modalEjemplares" tabindex="-1" aria-labelledby="modalEjemplaresTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="modalEjemplaresTitulo">Ejemplares</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle tabla-tarjetas">
+                            <thead><tr><th>Código</th><th>Estado</th><th>Condición física</th><th class="text-center">Acciones</th></tr></thead>
+                            <tbody id="tbodyEjemplares"><tr><td colspan="4" class="text-center text-muted py-3">Cargando...</td></tr></tbody>
+                        </table>
+                    </div>
+                    <p class="small text-muted mb-0">Un ejemplar prestado o reservado no se puede dar de baja ni enviar a mantenimiento. Una baja es definitiva.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Cuarto bloque de scripts: ver, cambiar estado y dar de baja los ejemplares de un libro. -->
+    <script>
+        // Color de la etiqueta según el estado del ejemplar.
+        const ESTADOS_EJEMPLAR_BADGE = {
+            'Disponible': 'bg-success', 'Prestado': 'bg-primary', 'Reservado': 'bg-info text-dark',
+            'En Mantenimiento': 'bg-warning text-dark', 'Baja': 'bg-dark'
+        };
+
+        // Abre el modal de ejemplares con el título del libro y carga sus copias.
+        async function verEjemplares(idMaterial, titulo) {
+            document.getElementById('modalEjemplaresTitulo').textContent = 'Ejemplares de: ' + titulo;
+            const tbody = document.getElementById('tbodyEjemplares');
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Cargando...</td></tr>';
+            // Muestra el modal (lo crea si todavía no existe).
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEjemplares')).show();
+            await cargarEjemplares(idMaterial);
+        }
+
+        // Pide las copias de un libro y dibuja una fila por cada una.
+        async function cargarEjemplares(idMaterial) {
+            const tbody = document.getElementById('tbodyEjemplares');
+            try {
+                // Llamada GET con el id del libro.
+                const resp = await fetch(window.SEMSAD_API + '/listar_ejemplares_sirve_para_copias_de_un_libro.php?id_material=' + encodeURIComponent(idMaterial), { credentials: 'include' });
+                const res = await resp.json();
+                // Si la API responde con error, muestra su mensaje en rojo.
+                if (res.status !== 'success') { tbody.innerHTML = '<tr><td colspan="4" class="text-danger text-center py-3">' + SEMSAD.esc(res.mensaje) + '</td></tr>'; return; }
+                // Si el libro no tiene copias, muestra un mensaje.
+                if (!res.ejemplares.length) { tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Este libro no tiene ejemplares.</td></tr>'; return; }
+
+                tbody.innerHTML = res.ejemplares.map(ej => {
+                    // Si el ejemplar está prestado se muestra Prestado; si no, su estado guardado en la base de datos.
+                    const estado = ej.prestado ? 'Prestado' : ej.estado_ejemplar;
+                    const badge = ESTADOS_EJEMPLAR_BADGE[estado] || 'bg-secondary';
+                    // Los prestados, reservados y dados de baja no pueden enviarse a mantenimiento ni darse de baja.
+                    const bloqueado = estado === 'Prestado' || estado === 'Reservado' || estado === 'Baja';
+                    // Botones según el estado: Mantenimiento (si está disponible), Reactivar (si está en mantenimiento) y Dar de baja (si no está bloqueado).
+                    //   Un ejemplar dado de baja no muestra botones.
+                    const acciones = estado === 'Baja' ? '<span class="text-muted small">Dado de baja</span>' : `
+                        ${estado !== 'En Mantenimiento' && estado === 'Disponible' ? `<button class="btn btn-outline-warning btn-sm fw-bold me-1" ${bloqueado ? 'disabled' : ''} onclick="cambiarEstadoEjemplar(${Number(ej.id_ejemplar)}, 'En Mantenimiento', ${Number(idMaterial)})">Mantenimiento</button>` : ''}
+                        ${estado === 'En Mantenimiento' ? `<button class="btn btn-outline-success btn-sm fw-bold me-1" onclick="cambiarEstadoEjemplar(${Number(ej.id_ejemplar)}, 'Disponible', ${Number(idMaterial)})">Reactivar</button>` : ''}
+                        ${!bloqueado ? `<button class="btn btn-outline-danger btn-sm fw-bold" onclick="cambiarEstadoEjemplar(${Number(ej.id_ejemplar)}, 'Baja', ${Number(idMaterial)})">Dar de baja</button>` : ''}`;
+                    // Una fila por ejemplar: código, estado, condición física y botones.
+                    return `<tr>
+                        <td class="fw-bold">#${SEMSAD.esc(ej.id_ejemplar)}</td>
+                        <td><span class="badge ${badge} py-2 px-3">${SEMSAD.esc(estado)}</span></td>
+                        <td>${SEMSAD.esc(ej.condicion_fisica)}</td>
+                        <td class="text-center">${acciones}</td>
+                    </tr>`;
+                }).join('');
+            } catch (e) {
+                tbody.innerHTML = '<tr><td colspan="4" class="text-danger text-center py-3">Error de conexión.</td></tr>';
+            }
+        }
+
+        // Cambia el estado de un ejemplar (mantenimiento, reactivar o dar de baja) después de confirmar.
+        async function cambiarEstadoEjemplar(idEjemplar, estado, idMaterial) {
+            // Mensaje de confirmación; para la baja se advierte que no se puede deshacer.
+            const texto = estado === 'Baja' ? '¿Dar de baja este ejemplar? Esta acción no se puede deshacer.' : '¿Cambiar el estado de este ejemplar a "' + estado + '"?';
+            if (!confirm(texto)) return;
+            try {
+                // Llamada POST a la API con el id del ejemplar y el nuevo estado.
+                const resp = await fetch(window.SEMSAD_API + '/cambiar_estado_ejemplar_sirve_para_mantenimiento_o_baja.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ id_ejemplar: idEjemplar, estado: estado })
+                });
+                const res = await resp.json();
+                SEMSAD.toast(res.mensaje, res.status === 'success' ? 'success' : 'error');
+                // Si salió bien, recarga la lista de copias y el inventario.
+                if (res.status === 'success') {
+                    await cargarEjemplares(idMaterial);
+                    if (typeof cargarInventario === 'function') cargarInventario();
+                }
+            } catch (e) {
+                SEMSAD.toast('Error de conexión con el servidor.', 'error');
+            }
+        }
+    </script>
+</body>
+</html>
