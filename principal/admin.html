@@ -25,7 +25,7 @@
         :root { --sidebar-bg: #0f172a; --sidebar-hover: #1e293b; --main-bg: #f8fafc; }
         body { background-color: var(--main-bg); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; min-height: 100vh; margin: 0; }
         /* Menú lateral fijo a la izquierda, de 260 px de ancho. */
-        .sidebar { width: 260px; background-color: var(--sidebar-bg); min-height: 100vh; position: fixed; top: 0; left: 0; z-index: 1000; transition: all 0.3s; }
+        .sidebar { width: 260px; background-color: var(--sidebar-bg); min-height: 100vh; height: 100vh; overflow-y: auto; position: fixed; top: 0; left: 0; z-index: 1000; transition: all 0.3s; }
         .sidebar-brand { padding: 20px 15px; color: #ffffff; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
         .sidebar-sub { color: #94a3b8; } /* contraste legible sobre el fondo oscuro (antes casi invisible) */
         .menu-movil-btn { color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.35); background: transparent; min-height: 44px; min-width: 44px; }
@@ -55,7 +55,7 @@
         }
         /* Celulares y tabletas: el menú se apila arriba y el contenido ocupa todo el ancho (restaurado) */
         @media (max-width: 991.98px) {
-            .sidebar { width: 100%; min-height: auto; position: relative; }
+            .sidebar { width: 100%; min-height: auto; height: auto; overflow: visible; position: relative; }
             .main-content { margin-left: 0; padding: 15px; }
             /* Celular: nada se sale de la pantalla; las tablas se desplazan dentro de su recuadro */
             .main-content { min-width: 0; max-width: 100vw; box-sizing: border-box; }
@@ -114,6 +114,7 @@
             <a href="#" class="nav-link active" onclick="verModulo('dashboard', this)"><i class="fa-solid fa-chart-line"></i> Dashboard</a>
             <a href="#" class="nav-link" onclick="verModulo('inventario', this)"><i class="fa-solid fa-boxes-stacked"></i> Inventario</a>
             <a href="#" class="nav-link" onclick="verModulo('ventanilla', this)"><i class="fa-solid fa-right-left"></i> Ventanilla</a>
+            <a href="#" class="nav-link" onclick="verModulo('prestigio', this)"><i class="fa-solid fa-medal"></i> Prestigio</a>
             <a href="#" class="nav-link" onclick="verModulo('multas', this)"><i class="fa-solid fa-hand-holding-dollar"></i> Multas y Sanciones</a>
             <a href="#" class="nav-link" onclick="verModulo('caja', this)"><i class="fa-solid fa-cash-register"></i> Cierre de caja</a>
             <a href="#" class="nav-link" onclick="verModulo('comprobantes', this)"><i class="fa-solid fa-receipt"></i> Comprobantes</a>
@@ -121,7 +122,6 @@
             <a href="#" class="nav-link" onclick="verModulo('reportes', this)"><i class="fa-solid fa-chart-pie"></i> Reportes</a>
             <a href="#" class="nav-link" onclick="verModulo('bitacora', this)"><i class="fa-solid fa-clipboard-list"></i> Bitácora</a>
             <a href="#" class="nav-link" onclick="verModulo('usuarios', this)"><i class="fa-solid fa-users"></i> Usuarios Registrados</a>
-            <a href="#" class="nav-link" onclick="verModulo('prestigio', this)"><i class="fa-solid fa-medal"></i> Prestigio</a>
         </div>
     </aside>
 
