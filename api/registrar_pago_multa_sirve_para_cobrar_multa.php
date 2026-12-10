@@ -11,6 +11,7 @@
  * Entrada JSON: { id_multa, id_usuario }
  */
 require_once __DIR__ . '/conexion_sirve_para_conectar_base_datos.php';
+require_once __DIR__ . '/prestigio_sirve_para_calcular_puntos.php';
 semsad_requerir_rol(['Administrador', 'Bibliotecario']);
 
 // Solo se acepta POST para cobrar una multa.
@@ -95,6 +96,11 @@ try {
     );
     $q->execute([':u' => $duenio]);
     $pendientes = (int)$q->fetchColumn();
+
+    // Prestigio: si la cuenta fue bloqueada por prestigio y ya no debe multas, sube su puntaje y se desbloquea.
+    if ($duenio > 0) {
+        prestigio_restaurar_tras_pago($conexion, $duenio);
+    }
 
     $reactivado = false;
     // Si ya no debe ninguna multa, se revisa si la cuenta debe reactivarse.

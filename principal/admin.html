@@ -121,6 +121,7 @@
             <a href="#" class="nav-link" onclick="verModulo('reportes', this)"><i class="fa-solid fa-chart-pie"></i> Reportes</a>
             <a href="#" class="nav-link" onclick="verModulo('bitacora', this)"><i class="fa-solid fa-clipboard-list"></i> Bitácora</a>
             <a href="#" class="nav-link" onclick="verModulo('usuarios', this)"><i class="fa-solid fa-users"></i> Usuarios Registrados</a>
+            <a href="#" class="nav-link" onclick="verModulo('prestigio', this)"><i class="fa-solid fa-medal"></i> Prestigio</a>
         </div>
     </aside>
 
@@ -576,6 +577,24 @@
             </div>
         </div>
 
+        <!-- MÓDULO PRESTIGIO: reglas de puntos. Las carga cargarPrestigio(); solo el administrador puede guardar. -->
+        <div id="secPrestigio" class="modulo-vista d-none">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-1">Reglas de prestigio</h5>
+                    <p class="text-muted small mb-3">Puntos por devolver, retrasos, daños, pérdidas y el monto de la multa de prestigio. Solo el administrador puede guardar cambios.</p>
+                    <div id="prestigioMensaje" class="mb-2"></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead><tr><th>Regla</th><th style="width:160px">Valor</th></tr></thead>
+                            <tbody id="tablaPrestigioBody"></tbody>
+                        </table>
+                    </div>
+                    <button id="btnGuardarPrestigio" class="btn btn-primary fw-bold d-none" onclick="guardarPrestigio()">Guardar reglas</button>
+                </div>
+            </div>
+        </div>
+
         <!-- MÓDULO 4: AUDITORÍA -->
         <!-- Módulo Bitácora: todo lo que pasa en el sistema, con filtros. La llena cargarBitacora(). -->
         <div id="secBitacora" class="modulo-vista d-none">
@@ -951,7 +970,8 @@
                 'avisos': 'Avisos de vencimiento',
                 'reportes': 'Reportes e Indicadores',
                 'bitacora': 'Bitácora de Actividades',
-                'usuarios': 'Padrón de Usuarios Registrados'
+                'usuarios': 'Padrón de Usuarios Registrados',
+                'prestigio': 'Reglas de prestigio'
             };
             document.getElementById('tituloPagina').innerText = titulos[nombreModulo] || 'Dashboard';
 
@@ -969,6 +989,9 @@
             } else if (nombreModulo === 'bitacora') {
                 document.getElementById('secBitacora').classList.remove('d-none');
                 cargarBitacora();
+            } else if (nombreModulo === 'prestigio') {
+                document.getElementById('secPrestigio').classList.remove('d-none');
+                cargarPrestigio();
             } else if (nombreModulo === 'usuarios') {
                 document.getElementById('secUsuarios').classList.remove('d-none');
                 cargarUsuariosRegistrados();
@@ -1212,26 +1235,108 @@
             } catch (ex) { alert('Error de conexión con el servidor.'); }
         }
 
-        // Confirma y registra la devolución de un libro desde la ventanilla.
-        async function registrarDevolucion(idPrestamo, titulo) {
-            if (!confirm(`¿Confirmas la devolución del libro "${titulo}"?`)) return;
+        // Abre el modal para registrar la devolución: primero se elige en qué estado llegó el libro.
+        let devolucionPendiente = null;
+        function registrarDevolucion(idPrestamo, titulo) {
+            devolucionPendiente = { id: idPrestamo };
+            document.getElementById('devolucionTitulo').innerText = titulo;
+            document.querySelectorAll('input[name="condDevolucion"]').forEach(r => { r.checked = r.value === 'Bueno'; });
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDevolucion')).show();
+        }
 
+        // Envía la devolución con el estado físico elegido en el modal.
+        async function confirmarDevolucion() {
+            if (!devolucionPendiente) return;
+            const condicion = document.querySelector('input[name="condDevolucion"]:checked')?.value || 'Bueno';
+            const idPrestamo = devolucionPendiente.id;
+            devolucionPendiente = null;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDevolucion')).hide();
             try {
-                // Llamada POST a la API con el id del préstamo.
                 const resp = await fetch(window.SEMSAD_API + '/devolver_libro_sirve_para_devolucion_desde_ventanilla.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
-                    body: JSON.stringify({ id_prestamo: idPrestamo })
+                    body: JSON.stringify({ id_prestamo: idPrestamo, condicion: condicion })
                 });
                 const res = await resp.json();
-                // Éxito: aviso verde y recarga la ventanilla y los indicadores. Si falla, muestra una alerta con el mensaje.
                 if (res.status === 'success') {
                     SEMSAD.toast(res.mensaje, 'success');
                     cargarVentanilla();
                     cargarDashboard();
                 } else { alert(res.mensaje); }
             } catch (ex) { alert("Error al procesar devolución."); }
+        }
+
+        /* ==================== MÓDULO DE PRESTIGIO ==================== */
+        function mensajePrestigio(texto, tipo) {
+            const box = document.getElementById('prestigioMensaje');
+            box.innerHTML = '';
+            const div = document.createElement('div');
+            div.className = 'alert alert-' + tipo + ' py-2 small mb-0';
+            div.textContent = texto;
+            box.appendChild(div);
+        }
+
+        // Carga las reglas. Solo el administrador ve los campos editables y el botón para guardar.
+        async function cargarPrestigio() {
+            const tbody = document.getElementById('tablaPrestigioBody');
+            const btn = document.getElementById('btnGuardarPrestigio');
+            tbody.innerHTML = '<tr><td colspan="2" class="text-muted">Cargando...</td></tr>';
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/prestigio_reglas_sirve_para_ver_y_guardar.php', { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') {
+                    tbody.innerHTML = '';
+                    mensajePrestigio(res.mensaje || 'No se pudieron cargar las reglas.', 'danger');
+                    return;
+                }
+                tbody.innerHTML = '';
+                res.reglas.forEach(regla => {
+                    const tr = document.createElement('tr');
+                    const tdDesc = document.createElement('td');
+                    tdDesc.textContent = regla.descripcion || regla.clave;
+                    const tdVal = document.createElement('td');
+                    const input = document.createElement('input');
+                    input.type = 'number';
+                    input.step = '1';
+                    input.className = 'form-control form-control-sm';
+                    input.value = regla.valor;
+                    input.dataset.clave = regla.clave;
+                    input.disabled = !res.puede_editar;
+                    tdVal.appendChild(input);
+                    tr.appendChild(tdDesc);
+                    tr.appendChild(tdVal);
+                    tbody.appendChild(tr);
+                });
+                btn.classList.toggle('d-none', !res.puede_editar);
+                mensajePrestigio(res.puede_editar ? 'Puedes cambiar los valores y guardar.' : 'Solo el administrador puede cambiar estas reglas.', 'secondary');
+            } catch (ex) {
+                tbody.innerHTML = '';
+                mensajePrestigio('Error de conexión con el servidor.', 'danger');
+            }
+        }
+
+        // Guarda todas las reglas. El servidor valida cada valor y el orden de los niveles.
+        async function guardarPrestigio() {
+            const reglas = {};
+            document.querySelectorAll('#tablaPrestigioBody input[data-clave]').forEach(i => { reglas[i.dataset.clave] = i.value; });
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/prestigio_reglas_sirve_para_ver_y_guardar.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ reglas: reglas })
+                });
+                const res = await resp.json();
+                if (res.status === 'success') {
+                    mensajePrestigio(res.mensaje, 'success');
+                    cargarPrestigio();
+                } else {
+                    mensajePrestigio(res.mensaje || 'No se pudieron guardar las reglas.', 'danger');
+                }
+            } catch (ex) {
+                mensajePrestigio('Error de conexión con el servidor.', 'danger');
+            }
         }
 
         /* ==================== MÓDULO DE MULTAS Y SANCIONES ==================== */
@@ -2384,5 +2489,31 @@
             }
         }
     </script>
+<!-- Modal de devolución: el bibliotecario elige el estado físico del libro antes de registrar la devolución. -->
+    <div class="modal fade" id="modalDevolucion" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Registrar devolución</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-3">Libro: <strong id="devolucionTitulo"></strong></p>
+                    <p class="small fw-semibold mb-2">¿En qué estado llegó el libro?</p>
+                    <div class="d-grid gap-2">
+                        <label class="btn btn-outline-success text-start"><input class="form-check-input me-2" type="radio" name="condDevolucion" value="Bueno" checked> Bueno</label>
+                        <label class="btn btn-outline-warning text-start"><input class="form-check-input me-2" type="radio" name="condDevolucion" value="Regular"> Regular</label>
+                        <label class="btn btn-outline-danger text-start"><input class="form-check-input me-2" type="radio" name="condDevolucion" value="Malo"> Malo (dañado)</label>
+                        <label class="btn btn-outline-dark text-start"><input class="form-check-input me-2" type="radio" name="condDevolucion" value="Perdido"> Perdido</label>
+                    </div>
+                    <p class="small text-muted mt-3 mb-0">Los puntos de prestigio se aplican solos según la fecha de devolución y el estado del libro.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary fw-bold" onclick="confirmarDevolucion()">Registrar devolución</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
 </html>

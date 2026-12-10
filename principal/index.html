@@ -124,6 +124,26 @@
             </div>
         </div>
 
+        <!-- MI PRESTIGIO: puntaje, nivel y últimos movimientos del estudiante. La llena cargarMiPrestigio(). -->
+        <div id="miPrestigio" class="card border-0 shadow-sm mb-4 d-none">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="fw-bold mb-0"><i class="fa-solid fa-medal text-warning me-2"></i>Mi prestigio</h5>
+                    <span id="prestigioNivel" class="badge bg-secondary fs-6"></span>
+                </div>
+                <div class="d-flex flex-wrap gap-4 small text-muted mb-2">
+                    <div>Puntaje: <strong id="prestigioPuntaje" class="text-dark"></strong></div>
+                    <div>Plazo de préstamo: <strong id="prestigioPlazo" class="text-dark"></strong></div>
+                    <div>Libros a la vez: <strong id="prestigioMaxLibros" class="text-dark"></strong></div>
+                </div>
+                <div id="prestigioAviso" class="small"></div>
+                <details class="mt-2">
+                    <summary class="small fw-semibold">Últimos movimientos</summary>
+                    <ul id="prestigioMovimientos" class="small mt-2 mb-0 ps-3"></ul>
+                </details>
+            </div>
+        </div>
+
         <!-- CATÁLOGO DE LIBROS -->
         <div class="d-flex justify-content-between align-items-center mb-3 cabecera-catalogo">
             <h4 class="fw-bold text-dark mb-0"><i class="fa-solid fa-books text-primary me-2"></i>Libros Disponibles</h4>
@@ -193,7 +213,49 @@
             }
             cargarCatalogo();
             cargarMultasEstudiante();
+            cargarMiPrestigio();
         });
+
+        // Muestra el puntaje de prestigio del estudiante, su nivel y sus últimos movimientos.
+        async function cargarMiPrestigio() {
+            const cont = document.getElementById('miPrestigio');
+            try {
+                const resp = await fetch(window.SEMSAD_API + '/mi_prestigio_sirve_para_ver_mis_puntos.php', { credentials: 'include', cache: 'no-store' });
+                const res = await resp.json();
+                if (res.status !== 'success') { cont.classList.add('d-none'); return; }
+
+                document.getElementById('prestigioNivel').textContent = res.nivel;
+                document.getElementById('prestigioPuntaje').textContent = res.puntaje + ' / ' + res.tope;
+                document.getElementById('prestigioPlazo').textContent = res.plazo_dias > 0 ? res.plazo_dias + ' días' : 'No disponible';
+                document.getElementById('prestigioMaxLibros').textContent = res.max_libros === null ? 'Sin límite' : res.max_libros;
+
+                const aviso = document.getElementById('prestigioAviso');
+                if (res.nivel === 'Bloqueado') {
+                    aviso.textContent = 'Tu cuenta está bloqueada por prestigio. Regulariza tu multa en ventanilla.';
+                } else if (!res.puede_reservar) {
+                    aviso.textContent = 'Por tu nivel no puedes reservar libros por ahora.';
+                } else {
+                    aviso.textContent = '';
+                }
+
+                const lista = document.getElementById('prestigioMovimientos');
+                lista.innerHTML = '';
+                if (res.movimientos.length === 0) {
+                    const li = document.createElement('li');
+                    li.textContent = 'Aún no tienes movimientos.';
+                    lista.appendChild(li);
+                }
+                res.movimientos.forEach(m => {
+                    const li = document.createElement('li');
+                    const signo = m.puntos > 0 ? '+' : '';
+                    li.textContent = `${m.fecha} · ${m.motivo}: ${signo}${m.puntos} (saldo ${m.saldo})`;
+                    lista.appendChild(li);
+                });
+                cont.classList.remove('d-none');
+            } catch (ex) {
+                cont.classList.add('d-none');
+            }
+        }
 
         // Pide las multas pendientes del estudiante. Si tiene, muestra el aviso con el total y el botón de pagar.
         async function cargarMultasEstudiante() {

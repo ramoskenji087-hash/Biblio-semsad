@@ -8,6 +8,7 @@
 require_once 'conexion_sirve_para_conectar_base_datos.php';
 require_once __DIR__ . '/usuario_actual_sirve_para_identificar_quien_pide.php';
 require_once __DIR__ . '/reglas_prestamos_sirve_para_multas_y_plazos.php';
+require_once __DIR__ . '/prestigio_sirve_para_calcular_puntos.php';
 semsad_iniciar_sesion();
 
 // Solo se acepta POST.
@@ -117,13 +118,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
         }
 
-        // Límite máximo de 5 préstamos activos
+        // Nivel de prestigio: define el plazo y cuántos libros puede tener a la vez
+        $cfgPrestigio = prestigio_config($conexion);
+        $nivelPrestigio = prestigio_nivel(prestigio_puntaje($conexion, $id_usuario), $cfgPrestigio);
+        if ($nivelPrestigio['plazo'] <= 0) {
+            semsad_responder(['status' => 'error', 'mensaje' => "$nombreCompleto, tu cuenta está bloqueada por prestigio. Contacta a ventanilla."]);
+        }
+
+        // Límite de préstamos activos: 5 por defecto; el nivel puede bajarlo
         $stmtCount = $conexion->prepare("SELECT COUNT(*) FROM prestamo WHERE id_usuario = :u AND estado IN ('Solicitado', 'Activo', 'Vencido', 'Con Mora')");
         $stmtCount->execute([':u' => $id_usuario]);
-        if ((int)$stmtCount->fetchColumn() >= 5) {
+        $limitePrestamos = $nivelPrestigio['max_libros'] ?? 5;
+        if ((int)$stmtCount->fetchColumn() >= $limitePrestamos) {
             semsad_responder([
                 'status'  => 'error',
-                'mensaje' => "$nombreCompleto, ya tienes el límite máximo de 5 préstamos activos."
+                'mensaje' => "$nombreCompleto, ya tienes el límite de $limitePrestamos préstamo(s) activo(s) para tu nivel de prestigio (" . $nivelPrestigio['nombre'] . ")."
             ]);
         }
 
@@ -144,8 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id_ejemplar = (int)$ejemplar['id_ejemplar'];
         // revisar: el bibliotecario que entrega el libro está fijo en el id 1.
         $id_bibliotecario = 1;
-        // Plazo del préstamo: 7 días desde hoy.
-        $dias_prestamo = 7;
+        // Plazo del préstamo: depende del nivel de prestigio (7 días por defecto).
+        $dias_prestamo = $nivelPrestigio['plazo'];
         $fecha_salida = date('Y-m-d H:i:s');
         $fecha_limite = date('Y-m-d H:i:s', strtotime("+$dias_prestamo days"));
 
