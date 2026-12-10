@@ -13,6 +13,7 @@
  */
 require_once __DIR__ . '/conexion_sirve_para_conectar_base_datos.php';
 require_once __DIR__ . '/reglas_prestamos_sirve_para_multas_y_plazos.php';
+require_once __DIR__ . '/prestigio_sirve_para_calcular_puntos.php';
 semsad_iniciar_sesion();
 
 // Máximo de renovaciones permitidas por préstamo.
@@ -105,7 +106,8 @@ try {
     }
 
     // Nueva fecha límite: la fecha límite actual más 7 días.
-    $nuevo = date('Y-m-d H:i:s', strtotime($p['fecha_limite'] . ' +7 days'));
+    $plazoRenovacion = prestigio_nivel(prestigio_puntaje($conexion, $idUsuario), prestigio_config($conexion))['plazo'];
+    $nuevo = date('Y-m-d H:i:s', strtotime($p['fecha_limite'] . ' +' . max(1, $plazoRenovacion) . ' days'));
     // Si existe el contador, también suma 1 a las renovaciones.
     $sql = $tieneContador
         ? 'UPDATE prestamo SET fecha_limite = :l, num_renovaciones = num_renovaciones + 1 WHERE id_prestamo = :p'

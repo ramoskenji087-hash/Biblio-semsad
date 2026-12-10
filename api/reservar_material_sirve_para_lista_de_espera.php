@@ -12,6 +12,7 @@
  */
 require_once __DIR__ . '/conexion_sirve_para_conectar_base_datos.php';
 require_once __DIR__ . '/reglas_prestamos_sirve_para_multas_y_plazos.php';
+require_once __DIR__ . '/prestigio_sirve_para_calcular_puntos.php';
 semsad_iniciar_sesion();
 
 // Solo se acepta POST.
@@ -53,6 +54,10 @@ try {
     // Regla: la cuenta debe estar Activa.
     if (($u['estado'] ?? 'Activo') !== 'Activo') {
         semsad_responder(['status' => 'error', 'mensaje' => 'Tu cuenta no está activa. Contacta a la biblioteca.']);
+    }
+    // Prestigio: en nivel Restringido no se pueden hacer reservas.
+    if (!prestigio_nivel(prestigio_puntaje($conexion, $idUsuario), prestigio_config($conexion))['reservas']) {
+        semsad_responder(['status' => 'error', 'mensaje' => 'Por tu nivel de prestigio no puedes reservar libros por ahora.']);
     }
 
     // Verifica que el libro exista en el catálogo.
